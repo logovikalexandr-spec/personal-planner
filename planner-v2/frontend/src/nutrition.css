@@ -1,7 +1,10 @@
 /* ── Модуль «Питание» — onyx/ember, зеркало workout-log ───────────────────── */
-.nut { min-height: 100%; background: var(--bg); color: var(--text); font-family: var(--font);
+/* .nut внутри .wl-overlay (fixed 100vh, overflow:hidden): header фикс + .nut-body скроллит.
+   flex:1;min-height:0 обязательны — иначе контент вылезает за 100vh и режется оверлеем (нет скролла). */
+.nut { flex: 1; min-height: 0; background: var(--bg); color: var(--text); font-family: var(--font);
   display: flex; flex-direction: column; }
-.nut-body { padding: 14px 16px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
+.nut-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 14px 16px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
 
 /* хедер — safe-area сверху (чёлка/статус-бар iPhone), как .wl-head */
 .nut-head { display: flex; align-items: flex-start; gap: 12px; padding: calc(env(safe-area-inset-top) + 10px) 16px 6px; }
