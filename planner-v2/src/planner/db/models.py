@@ -3,8 +3,18 @@ from __future__ import annotations
 from datetime import date, datetime, time
 
 from sqlalchemy import (
-    JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Time,
-    UniqueConstraint, func,
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Time,
+    UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -96,7 +106,9 @@ class Task(Base):
     stage_id: Mapped[int | None] = mapped_column(
         ForeignKey("stage.id", ondelete="SET NULL"), default=None
     )
-    impact: Mapped[int | None] = mapped_column(Integer, default=None)  # вклад в успех 0-100, пишет Claude (ZERO-AFK)
+    impact: Mapped[int | None] = mapped_column(
+        Integer, default=None
+    )  # вклад в успех 0-100, пишет Claude (ZERO-AFK)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     tags: Mapped[list[Tag]] = relationship(secondary="task_tag", lazy="selectin")
@@ -112,8 +124,8 @@ class Task(Base):
         order_by="Reminder.id",
         lazy="selectin",
     )
-    stage: Mapped["Stage | None"] = relationship("Stage", lazy="selectin")
-    attachments: Mapped[list["Attachment"]] = relationship(
+    stage: Mapped[Stage | None] = relationship("Stage", lazy="selectin")
+    attachments: Mapped[list[Attachment]] = relationship(
         "Attachment",
         primaryjoin="Task.id == Attachment.task_id",
         order_by="Attachment.id",
@@ -148,6 +160,9 @@ class CheckItem(Base):
 
 class Reminder(Base):
     __tablename__ = "reminder"
+    __table_args__ = (
+        Index("ix_reminder_delivery_due", "sent_at", "fire_at", "next_attempt_at"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     task_id: Mapped[int] = mapped_column(
@@ -157,6 +172,12 @@ class Reminder(Base):
     kind: Mapped[str] = mapped_column(String(10))
     offset_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
     at_time: Mapped[time | None] = mapped_column(Time, default=None)
+    fire_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(String, default=None)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     task: Mapped[Task] = relationship(back_populates="reminders")
@@ -189,7 +210,7 @@ class InboxItem(Base):
     suggested_project_id: Mapped[int | None] = mapped_column(ForeignKey("project.id"), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    attachments: Mapped[list["Attachment"]] = relationship(
+    attachments: Mapped[list[Attachment]] = relationship(
         "Attachment",
         primaryjoin="InboxItem.id == Attachment.inbox_item_id",
         order_by="Attachment.id",
@@ -221,7 +242,9 @@ class Habit(Base):
     target: Mapped[float | None] = mapped_column(Float, default=None)    # норма дня для count
     unit: Mapped[str | None] = mapped_column(String(20), default=None)
     step: Mapped[float | None] = mapped_column(Float, default=None)      # шаг ввода (напр. 0.25 л)
-    schedule_kind: Mapped[str] = mapped_column(String(15), default="daily")  # daily|weekly_n|by_days|goal_date
+    schedule_kind: Mapped[str] = mapped_column(
+        String(15), default="daily"
+    )  # daily|weekly_n|by_days|goal_date
     schedule_n: Mapped[int | None] = mapped_column(Integer, default=None)    # N для weekly_n
     schedule_days: Mapped[list | None] = mapped_column(JSON, default=None)   # [0..6] для by_days
     goal_date: Mapped[date | None] = mapped_column(Date, default=None)       # для goal_date
@@ -328,8 +351,12 @@ class WorkoutSession(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
-    template_id: Mapped[int | None] = mapped_column(ForeignKey("workout_template.id", ondelete="SET NULL"), default=None)
-    stage_id: Mapped[int | None] = mapped_column(ForeignKey("stage.id", ondelete="SET NULL"), default=None)
+    template_id: Mapped[int | None] = mapped_column(
+        ForeignKey("workout_template.id", ondelete="SET NULL"), default=None
+    )
+    stage_id: Mapped[int | None] = mapped_column(
+        ForeignKey("stage.id", ondelete="SET NULL"), default=None
+    )
     date: Mapped[date] = mapped_column(Date)
     review_note: Mapped[str | None] = mapped_column(String(2000), default=None)
     coach_note: Mapped[str | None] = mapped_column(String(4000), default=None)
@@ -366,7 +393,9 @@ class NutritionTarget(Base):
     __tablename__ = "nutrition_target"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"), unique=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("project.id", ondelete="CASCADE"), unique=True
+    )
     kcal: Mapped[int] = mapped_column(Integer, default=0)
     protein: Mapped[int] = mapped_column(Integer, default=0)
     fat: Mapped[int] = mapped_column(Integer, default=0)

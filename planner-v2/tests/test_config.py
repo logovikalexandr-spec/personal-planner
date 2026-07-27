@@ -1,4 +1,4 @@
-from planner.config import Settings
+from planner.config import Settings, get_settings
 
 
 def test_settings_load_from_env(monkeypatch):
@@ -9,3 +9,12 @@ def test_settings_load_from_env(monkeypatch):
     assert s.telegram_bot_token == "123:abc"
     assert s.owner_telegram_id == 555
     assert s.mini_app_initdata_max_age_sec == 86400  # дефолт
+
+
+def test_default_app_timezone(monkeypatch):
+    monkeypatch.delenv("APP_TIMEZONE", raising=False)
+    get_settings.cache_clear()
+    try:
+        assert get_settings().app_timezone == "Europe/Prague"
+    finally:
+        get_settings.cache_clear()

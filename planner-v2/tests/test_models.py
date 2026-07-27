@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import select
 
-from planner.db.models import InboxItem, Project, Tag, Task
+from planner.db.models import InboxItem, Project, Reminder, Tag, Task
 
 
 @pytest.mark.asyncio
@@ -32,3 +32,12 @@ async def test_tag(db_session):
     db_session.add(t)
     await db_session.flush()
     assert t.id is not None
+
+
+def test_reminder_delivery_columns_and_index():
+    columns = Reminder.__table__.c
+    assert {"fire_at", "sent_at", "attempts", "last_error", "claimed_at", "next_attempt_at"} <= set(
+        columns.keys()
+    )
+    assert columns.attempts.nullable is False
+    assert any(index.name == "ix_reminder_delivery_due" for index in Reminder.__table__.indexes)

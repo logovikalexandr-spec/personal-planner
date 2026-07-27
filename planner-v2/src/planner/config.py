@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     owner_telegram_id: int
     database_url: str
     redis_url: str = "redis://localhost:6379/0"
+    app_timezone: str = "Europe/Prague"
     mini_app_initdata_max_age_sec: int = 86400
     mini_app_dist_dir: str = "frontend/dist"
     # Хранилище вложений (фото). Telegram-фото кэшируются сюда по file_id,
