@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Integer, func, select
 
+from planner.config import get_settings
 from planner.db.models import CheckItem, InboxItem, Project, Tag, Task, TaskTag
+from planner.services.reminders import clone_reminder_rules
 
 
 class RecurrenceNotImplementedError(Exception):
@@ -410,7 +413,11 @@ def _decrement_count(rec: dict) -> dict:
     return new
 
 
-async def generate_next(session, task: Task) -> Task | None:
+async def generate_next(
+    session,
+    task: Task,
+    timezone: ZoneInfo | None = None,
+) -> Task | None:
     """Close `task` (status=done) and, per its recurrence_json, create the next
     instance with a fresh date and reset checkitems. Returns the new task, or
     None when the recurrence has ended."""
@@ -450,17 +457,29 @@ async def generate_next(session, task: Task) -> Task | None:
     )
     session.add(new_task)
     await session.flush()
+    await session.refresh(task, ["reminders"])
+    await clone_reminder_rules(
+        session,
+        task,
+        new_task,
+        timezone or ZoneInfo(get_settings().app_timezone),
+    )
+    await session.refresh(new_task, ["reminders"])
     return new_task
 
 
-async def complete_task(session, task_id: int) -> tuple[Task, Task | None]:
+async def complete_task(
+    session,
+    task_id: int,
+    timezone: ZoneInfo | None = None,
+) -> tuple[Task, Task | None]:
     """Mark a task done. If it recurs, also generate the next instance.
     Returns (closed_task, next_task_or_None)."""
     task = await session.get(Task, task_id)
     if task is None:
         raise ValueError("task not found")
     if task.recurrence_json:
-        nxt = await generate_next(session, task)
+        nxt = await generate_next(session, task, timezone)
         return task, nxt
     task.status = "done"
     task.done_at = datetime.now(UTC)

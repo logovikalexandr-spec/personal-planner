@@ -120,7 +120,13 @@ def test_put_reminders_replace(client):
 
 def test_patch_done_with_recurrence_generates_next(client):
     rec = {"freq": "daily", "interval": 1, "base": "due", "end": {"type": "never"}}
-    tid = _new_task(client, title="ежедневно", due_date="2026-06-02")
+    tid = _new_task(
+        client,
+        title="ежедневно",
+        due_date="2026-06-02",
+        due_time="18:00:00",
+        reminders=[{"kind": "relative", "offset_minutes": 30}],
+    )
     # set recurrence_json first
     client.patch(f"/api/tasks/{tid}", json={"recurrence_json": rec}, headers=HDR)
     r = client.patch(f"/api/tasks/{tid}", json={"status": "done"}, headers=HDR)
@@ -129,6 +135,11 @@ def test_patch_done_with_recurrence_generates_next(client):
     assert body["task"]["status"] == "done"
     assert body["next_task"] is not None
     assert body["next_task"]["due_date"] == "2026-06-03"
+    reminders = body["next_task"]["reminders"]
+    assert len(reminders) == 1
+    assert reminders[0]["kind"] == "relative"
+    assert reminders[0]["offset_minutes"] == 30
+    assert reminders[0]["at_time"] is None
 
 
 def test_patch_wont_do(client):

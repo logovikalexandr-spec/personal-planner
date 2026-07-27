@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from planner.api.schemas import ReminderIn
-from planner.db.models import CheckItem, Project, Reminder
+from planner.db.models import CheckItem, Project, Reminder, Task
 from planner.services import reminders as reminder_svc
 from planner.services import tasks as svc
 
@@ -97,6 +97,80 @@ async def test_complete_task_with_recurrence_generates_next(db_session):
     assert nxt.due_date == date(2026, 6, 3)
     assert nxt.title == "daily"
     assert nxt.progress == 0
+
+
+@pytest.mark.asyncio
+async def test_generate_next_copies_rules_with_fresh_delivery_state(db_session):
+    current = Task(
+        title="Еженедельный отчёт",
+        due_date=date(2026, 7, 27),
+        due_time=time(18, 0),
+        status="todo",
+        recurrence="weekly",
+        recurrence_json={
+            "freq": "weekly",
+            "interval": 1,
+            "base": "due",
+            "end": {"type": "never", "value": None},
+        },
+    )
+    db_session.add(current)
+    await db_session.flush()
+    db_session.add_all([
+        Reminder(
+            task_id=current.id,
+            kind="relative",
+            offset_minutes=30,
+            fire_at=datetime(2026, 7, 27, 15, 30, tzinfo=UTC),
+            sent_at=datetime(2026, 7, 27, 15, 30, tzinfo=UTC),
+            attempts=2,
+        ),
+        Reminder(
+            task_id=current.id,
+            kind="relative",
+            offset_minutes=1440,
+            fire_at=datetime(2026, 7, 26, 16, 0, tzinfo=UTC),
+        ),
+    ])
+    await db_session.flush()
+    await db_session.refresh(current, ["reminders"])
+
+    next_task = await svc.generate_next(db_session, current)
+
+    assert next_task is not None
+    assert [(r.kind, r.offset_minutes) for r in next_task.reminders] == [
+        ("relative", 30),
+        ("relative", 1440),
+    ]
+    assert all(r.sent_at is None and r.attempts == 0 for r in next_task.reminders)
+    assert all(r.fire_at.date() > current.reminders[0].fire_at.date() for r in next_task.reminders)
+
+
+@pytest.mark.asyncio
+async def test_generate_next_exhausted_recurrence_creates_no_reminders(db_session):
+    current = Task(
+        title="Последний отчёт",
+        due_date=date(2026, 7, 27),
+        due_time=time(18, 0),
+        status="todo",
+        recurrence="weekly",
+        recurrence_json={
+            "freq": "weekly",
+            "interval": 1,
+            "base": "due",
+            "end": {"type": "count", "value": 0},
+        },
+    )
+    db_session.add(current)
+    await db_session.flush()
+    db_session.add(Reminder(task_id=current.id, kind="relative", offset_minutes=30))
+    await db_session.flush()
+
+    next_task = await svc.generate_next(db_session, current)
+
+    assert next_task is None
+    rows = await db_session.execute(Reminder.__table__.select())
+    assert len(rows.all()) == 1
 
 
 @pytest.mark.asyncio

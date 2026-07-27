@@ -74,6 +74,23 @@ async def replace_reminders(
     return created
 
 
+async def clone_reminder_rules(
+    session: AsyncSession,
+    source: Task,
+    target: Task,
+    timezone: ZoneInfo,
+) -> list[Reminder]:
+    rules = [
+        ReminderIn(
+            kind=reminder.kind,
+            offset_minutes=reminder.offset_minutes,
+            at_time=reminder.at_time,
+        )
+        for reminder in source.reminders
+    ]
+    return await replace_reminders(session, target, rules, timezone)
+
+
 async def reschedule_unsent_reminders(
     session: AsyncSession,
     task: Task,
