@@ -142,6 +142,10 @@ class Task(Base):
     def stage_status(self) -> str | None:
         return self.stage.status if self.stage is not None else None
 
+    @property
+    def has_reminders(self) -> bool:
+        return bool(self.reminders)
+
 
 class CheckItem(Base):
     __tablename__ = "check_item"

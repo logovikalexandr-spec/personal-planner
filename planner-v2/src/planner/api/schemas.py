@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 
 
 class TagOut(BaseModel):
@@ -18,6 +19,24 @@ class TagCreate(BaseModel):
     color: str | None = None
 
 
+class ReminderIn(BaseModel):
+    kind: Literal["relative", "absolute"]
+    offset_minutes: int | None = Field(default=None, ge=0)
+    at_time: time | None = None
+
+    @model_validator(mode="after")
+    def validate_shape(self):
+        if self.kind == "relative" and (
+            self.offset_minutes is None or self.at_time is not None
+        ):
+            raise ValueError("relative reminder requires offset_minutes only")
+        if self.kind == "absolute" and (
+            self.at_time is None or self.offset_minutes is not None
+        ):
+            raise ValueError("absolute reminder requires at_time only")
+        return self
+
+
 class TaskCreate(BaseModel):
     title: str
     project_id: int | None = None
@@ -27,10 +46,10 @@ class TaskCreate(BaseModel):
     end_date: date | None = None
     end_time: time | None = None
     description: str | None = None
-    reminder_at: datetime | None = None
     recurrence: str | None = None
     parent_task_id: int | None = None
     tag_ids: list[int] | None = None
+    reminders: list[ReminderIn] = Field(default_factory=list)
 
 
 class AttachmentOut(BaseModel):
@@ -52,7 +71,7 @@ class TaskOut(BaseModel):
     end_date: date | None = None
     end_time: time | None = None
     recurrence: str | None = None
-    reminder_at: datetime | None = None
+    has_reminders: bool = False
     done_at: datetime | None = None     # момент закрытия (done/wont_do) — для секций/retention
     description: str | None = None
     parent_task_id: int | None = None
@@ -78,7 +97,6 @@ class TaskPatch(BaseModel):
     end_date: date | None = None
     end_time: time | None = None
     description: str | None = None
-    reminder_at: datetime | None = None
     recurrence: str | None = None
     recurrence_json: RecurrenceJson | None = None
     progress: int | None = None
@@ -87,6 +105,7 @@ class TaskPatch(BaseModel):
     stage_id: int | None = None
     impact: int | None = None
     tag_ids: list[int] | None = None
+    reminders: list[ReminderIn] | None = None
 
 
 class RecurrenceEnd(BaseModel):
@@ -124,12 +143,6 @@ class CheckItemOut(BaseModel):
     order_index: int
 
     model_config = {"from_attributes": True}
-
-
-class ReminderIn(BaseModel):
-    kind: str  # relative | absolute
-    offset_minutes: int | None = None
-    at_time: time | None = None
 
 
 class RemindersPut(BaseModel):

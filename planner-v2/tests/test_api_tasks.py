@@ -1,9 +1,12 @@
+import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from planner.api.app import create_app
 from planner.api.deps import get_db
+from planner.api.schemas import ReminderIn
 from planner.db.models import Project
 from tests.test_auth_initdata import make_init_data
 
@@ -52,7 +55,10 @@ def test_delete_task(client):
 def test_delete_task_with_subtask(client):
     parent = client.post("/api/tasks", json={"title": "родитель"}, headers=HDR).json()["id"]
     child = client.post("/api/tasks", json={"title": "сабтаск"}, headers=HDR).json()["id"]
-    assert client.patch(f"/api/tasks/{child}", json={"parent_task_id": parent}, headers=HDR).status_code == 200
+    response = client.patch(
+        f"/api/tasks/{child}", json={"parent_task_id": parent}, headers=HDR
+    )
+    assert response.status_code == 200
     assert client.delete(f"/api/tasks/{parent}", headers=HDR).status_code == 204
     ids = {t["id"] for t in client.get("/api/tasks?scope=all", headers=HDR).json()}
     assert parent not in ids and child not in ids
@@ -61,7 +67,12 @@ def test_delete_task_with_subtask(client):
 def test_create_timed_task_with_end_time(client):
     r = client.post(
         "/api/tasks",
-        json={"title": "Зал", "due_date": "2026-05-29", "due_time": "08:00:00", "end_time": "09:30:00"},
+        json={
+            "title": "Зал",
+            "due_date": "2026-05-29",
+            "due_time": "08:00:00",
+            "end_time": "09:30:00",
+        },
         headers=HDR,
     )
     assert r.status_code == 201, r.text
@@ -83,12 +94,16 @@ def test_create_multiday_task_with_end_date(client):
 
 
 def test_end_date_defaults_null(client):
-    body = client.post("/api/tasks", json={"title": "обычная", "due_date": "2026-06-14"}, headers=HDR).json()
+    body = client.post(
+        "/api/tasks", json={"title": "обычная", "due_date": "2026-06-14"}, headers=HDR
+    ).json()
     assert body["end_date"] is None
 
 
 def test_patch_task_end_date(client):
-    tid = client.post("/api/tasks", json={"title": "x", "due_date": "2026-06-14"}, headers=HDR).json()["id"]
+    tid = client.post(
+        "/api/tasks", json={"title": "x", "due_date": "2026-06-14"}, headers=HDR
+    ).json()["id"]
     r = client.patch(f"/api/tasks/{tid}", json={"end_date": "2026-06-20"}, headers=HDR)
     assert r.status_code == 200, r.text
     assert r.json()["task"]["end_date"] == "2026-06-20"
@@ -105,8 +120,14 @@ def test_list_on_date_filters_by_day(client):
 
 
 def test_patch_task_time(client):
-    tid = client.post("/api/tasks", json={"title": "x", "due_date": "2026-05-29"}, headers=HDR).json()["id"]
-    r = client.patch(f"/api/tasks/{tid}", json={"due_time": "10:00:00", "end_time": "11:00:00"}, headers=HDR)
+    tid = client.post(
+        "/api/tasks", json={"title": "x", "due_date": "2026-05-29"}, headers=HDR
+    ).json()["id"]
+    r = client.patch(
+        f"/api/tasks/{tid}",
+        json={"due_time": "10:00:00", "end_time": "11:00:00"},
+        headers=HDR,
+    )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["task"]["due_time"] == "10:00:00"
@@ -121,7 +142,6 @@ def test_create_task_full_fields(client):
             "title": "Глубокая задача",
             "description": "детали",
             "recurrence": "daily",
-            "reminder_at": "2026-05-29T09:00:00",
             "priority": "high",
         },
         headers=HDR,
@@ -131,7 +151,55 @@ def test_create_task_full_fields(client):
     assert b["description"] == "детали"
     assert b["recurrence"] == "daily"
     assert b["priority"] == "high"
-    assert b["reminder_at"].startswith("2026-05-29T09:00:00")
+
+
+def test_relative_rule_accepts_zero_offset():
+    assert ReminderIn(kind="relative", offset_minutes=0).offset_minutes == 0
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"kind": "relative", "at_time": "09:00:00"},
+        {"kind": "relative", "offset_minutes": -1},
+        {"kind": "absolute", "offset_minutes": 30},
+        {"kind": "absolute"},
+        {"kind": "other", "offset_minutes": 5},
+    ],
+)
+def test_invalid_rule_shapes_are_rejected(payload):
+    with pytest.raises(ValidationError):
+        ReminderIn(**payload)
+
+
+def test_create_task_persists_reminders_atomically(client):
+    response = client.post(
+        "/api/tasks",
+        headers=HDR,
+        json={
+            "title": "Встреча",
+            "due_date": "2026-07-28",
+            "due_time": "18:00:00",
+            "reminders": [{"kind": "relative", "offset_minutes": 30}],
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["has_reminders"] is True
+
+
+def test_create_task_rejects_reminder_without_required_schedule(client):
+    response = client.post(
+        "/api/tasks",
+        headers=HDR,
+        json={
+            "title": "Встреча",
+            "due_date": "2026-07-28",
+            "reminders": [{"kind": "relative", "offset_minutes": 30}],
+        },
+    )
+    assert response.status_code == 422
+    tasks = client.get("/api/tasks?scope=all", headers=HDR).json()
+    assert all(task["title"] != "Встреча" for task in tasks)
 
 
 def test_tag_create_list_and_attach(client):

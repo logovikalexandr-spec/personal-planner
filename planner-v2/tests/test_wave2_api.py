@@ -96,7 +96,7 @@ def test_checkitem_patch_title_only(client):
 # --- reminders ------------------------------------------------------------- #
 
 def test_put_reminders_replace(client):
-    tid = _new_task(client)
+    tid = _new_task(client, due_date="2026-07-28", due_time="18:00:00")
     r = client.put(
         f"/api/tasks/{tid}/reminders",
         json={"reminders": [
@@ -145,3 +145,51 @@ def test_patch_pinned_and_progress(client):
     assert r.status_code == 200, r.text
     assert r.json()["task"]["pinned"] is True
     assert r.json()["task"]["progress"] == 40
+
+
+def _new_timed_task_with_reminder(client):
+    response = client.post(
+        "/api/tasks",
+        headers=HDR,
+        json={
+            "title": "Встреча",
+            "due_date": "2026-07-28",
+            "due_time": "18:00:00",
+            "reminders": [{"kind": "relative", "offset_minutes": 30}],
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def test_patch_due_time_recalculates_unsent_reminder(client):
+    task_id = _new_timed_task_with_reminder(client)
+    before = client.get(f"/api/tasks/{task_id}", headers=HDR).json()["reminders"]
+    response = client.patch(
+        f"/api/tasks/{task_id}",
+        headers=HDR,
+        json={"due_time": "20:00:00"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["task"]["reminders"] == before
+
+
+def test_atomic_patch_can_clear_date_and_reminders(client):
+    task_id = _new_timed_task_with_reminder(client)
+    response = client.patch(
+        f"/api/tasks/{task_id}",
+        headers=HDR,
+        json={"due_date": None, "due_time": None, "reminders": []},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["task"]["reminders"] == []
+
+
+def test_clearing_required_due_time_without_removing_rule_is_rejected(client):
+    task_id = _new_timed_task_with_reminder(client)
+    response = client.patch(
+        f"/api/tasks/{task_id}", headers=HDR, json={"due_time": None}
+    )
+    assert response.status_code == 422
+    task = client.get(f"/api/tasks/{task_id}", headers=HDR).json()
+    assert task["due_time"] == "18:00:00"

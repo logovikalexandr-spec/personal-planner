@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import Integer, func, select
 
-from planner.db.models import CheckItem, InboxItem, Project, Reminder, Tag, Task, TaskTag
+from planner.db.models import CheckItem, InboxItem, Project, Tag, Task, TaskTag
 
 
 class RecurrenceNotImplementedError(Exception):
@@ -38,7 +38,7 @@ async def set_task_tags(session, task_id: int, tag_ids: list[int]) -> None:
 
 
 async def count_open_by_project(session) -> dict[int, int]:
-    """Map project_id -> number of open tasks (status todo/in_progress). project_id None excluded."""
+    """Map project_id to its open task count, excluding a null project id."""
     stmt = (
         select(Task.project_id, func.count().label("cnt"))
         .where(Task.status.in_(("todo", "in_progress")))
@@ -108,7 +108,9 @@ async def list_tasks(
         )
     elif scope == "planned":
         stmt = stmt.where(
-            Task.due_date.is_not(None), Task.due_date >= today, Task.status.in_(("todo", "in_progress"))
+            Task.due_date.is_not(None),
+            Task.due_date >= today,
+            Task.status.in_(("todo", "in_progress")),
         )
     elif scope == "overdue":
         stmt = stmt.where(
@@ -537,29 +539,6 @@ async def delete_checkitem(session, checkitem_id: int) -> None:
     task = await session.get(Task, task_id)
     if task is not None:
         await recompute_progress(session, task)
-
-
-# --------------------------------------------------------------------------- #
-# Reminder CRUD (§3) — full-set replace
-# --------------------------------------------------------------------------- #
-
-async def replace_reminders(session, task_id: int, reminders: list[dict]) -> list[Reminder]:
-    task = await session.get(Task, task_id)
-    if task is None:
-        raise ValueError("task not found")
-    await session.execute(Reminder.__table__.delete().where(Reminder.task_id == task_id))
-    created: list[Reminder] = []
-    for r in reminders:
-        rem = Reminder(
-            task_id=task_id,
-            kind=r["kind"],
-            offset_minutes=r.get("offset_minutes"),
-            at_time=r.get("at_time"),
-        )
-        session.add(rem)
-        created.append(rem)
-    await session.flush()
-    return created
 
 
 async def get_task_detail(session, task_id: int) -> Task | None:

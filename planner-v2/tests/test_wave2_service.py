@@ -1,8 +1,11 @@
-from datetime import date, time
+from datetime import UTC, date, datetime, time
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from planner.api.schemas import ReminderIn
 from planner.db.models import CheckItem, Project, Reminder
+from planner.services import reminders as reminder_svc
 from planner.services import tasks as svc
 
 
@@ -141,22 +144,28 @@ async def test_complete_recurrence_end_date_stops(db_session):
 @pytest.mark.asyncio
 async def test_replace_reminders(db_session):
     await _inbox(db_session)
-    t = await svc.create_task(db_session, title="x")
-    await svc.replace_reminders(
+    t = await svc.create_task(
+        db_session, title="x", due_date=date(2026, 7, 28), due_time=time(18)
+    )
+    await reminder_svc.replace_reminders(
         db_session,
-        t.id,
+        t,
         [
-            {"kind": "relative", "offset_minutes": 30, "at_time": None},
-            {"kind": "absolute", "offset_minutes": None, "at_time": time(9, 0)},
+            ReminderIn(kind="relative", offset_minutes=30),
+            ReminderIn(kind="absolute", at_time=time(9, 0)),
         ],
+        ZoneInfo("Europe/Prague"),
     )
     rows = (await db_session.execute(
         Reminder.__table__.select().where(Reminder.task_id == t.id)
     )).all()
     assert len(rows) == 2
     # replacing again with a single reminder wipes the old set
-    await svc.replace_reminders(
-        db_session, t.id, [{"kind": "relative", "offset_minutes": 1440, "at_time": None}]
+    await reminder_svc.replace_reminders(
+        db_session,
+        t,
+        [ReminderIn(kind="relative", offset_minutes=1440)],
+        ZoneInfo("Europe/Prague"),
     )
     rows = (await db_session.execute(
         Reminder.__table__.select().where(Reminder.task_id == t.id)
@@ -168,15 +177,49 @@ async def test_replace_reminders(db_session):
 @pytest.mark.asyncio
 async def test_replace_reminders_empty_clears(db_session):
     await _inbox(db_session)
-    t = await svc.create_task(db_session, title="x")
-    await svc.replace_reminders(
-        db_session, t.id, [{"kind": "relative", "offset_minutes": 30, "at_time": None}]
+    t = await svc.create_task(
+        db_session, title="x", due_date=date(2026, 7, 28), due_time=time(18)
     )
-    await svc.replace_reminders(db_session, t.id, [])
+    await reminder_svc.replace_reminders(
+        db_session,
+        t,
+        [ReminderIn(kind="relative", offset_minutes=30)],
+        ZoneInfo("Europe/Prague"),
+    )
+    await reminder_svc.replace_reminders(db_session, t, [], ZoneInfo("Europe/Prague"))
     rows = (await db_session.execute(
         Reminder.__table__.select().where(Reminder.task_id == t.id)
     )).all()
     assert rows == []
+
+
+@pytest.mark.asyncio
+async def test_reschedule_unsent_reminders_skips_sent_reminders(db_session):
+    await _inbox(db_session)
+    t = await svc.create_task(
+        db_session, title="x", due_date=date(2026, 7, 28), due_time=time(18)
+    )
+    reminders = await reminder_svc.replace_reminders(
+        db_session,
+        t,
+        [
+            ReminderIn(kind="relative", offset_minutes=30),
+            ReminderIn(kind="absolute", at_time=time(9)),
+        ],
+        ZoneInfo("Europe/Prague"),
+    )
+    sent = reminders[1]
+    sent.sent_at = datetime(2026, 7, 27, tzinfo=UTC)
+    sent_before = sent.fire_at
+    unsent_before = reminders[0].fire_at
+    t.due_time = time(20)
+
+    await reminder_svc.reschedule_unsent_reminders(
+        db_session, t, ZoneInfo("Europe/Prague")
+    )
+
+    assert reminders[0].fire_at != unsent_before
+    assert sent.fire_at == sent_before
 
 
 # --- wont_do --------------------------------------------------------------- #

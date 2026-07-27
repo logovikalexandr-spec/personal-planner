@@ -1,5 +1,6 @@
 from datetime import date
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,15 +14,18 @@ from planner.api.schemas import (
     TaskPatch,
     TaskPatchResult,
 )
+from planner.config import Settings, get_settings
 from planner.db.models import Task
+from planner.services import reminders as reminder_svc
 from planner.services import tasks as svc
+from planner.services.reminders import ReminderRuleError
 
 router = APIRouter(prefix="/api/tasks")
 
 # Plain scalar fields a PATCH may set directly on the Task model.
 _TASK_FIELDS = (
     "title", "priority", "project_id", "due_date", "due_time", "end_date", "end_time",
-    "description", "reminder_at", "recurrence", "recurrence_json", "progress",
+    "description", "recurrence", "recurrence_json", "progress",
     "pinned", "parent_task_id", "stage_id", "impact",
 )
 
@@ -88,16 +92,27 @@ async def create_task(
     payload: TaskCreate,
     _: Annotated[TelegramUser, Depends(require_owner)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ):
-    fields = payload.model_dump(exclude_unset=True, exclude={"title", "project_id", "tag_ids"})
+    fields = payload.model_dump(
+        exclude_unset=True,
+        exclude={"title", "project_id", "tag_ids", "reminders"},
+    )
     t = await svc.create_task(db, title=payload.title, project_id=payload.project_id, **fields)
-    if payload.tag_ids is not None:
-        await svc.set_task_tags(db, t.id, payload.tag_ids)
+    try:
+        if payload.tag_ids is not None:
+            await svc.set_task_tags(db, t.id, payload.tag_ids)
+        await reminder_svc.replace_reminders(
+            db, t, payload.reminders, ZoneInfo(settings.app_timezone)
+        )
+    except ReminderRuleError as exc:
+        await db.rollback()
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     await db.commit()
     # tags + attachments: у свежесозданного объекта связи не загружены (selectin срабатывает
     # на SELECT, не на конструировании) → грузим явно, иначе TaskOut сериализация лезет лениво
     # в async вне greenlet → MissingGreenlet 500.
-    await db.refresh(t, ["tags", "attachments"])
+    await db.refresh(t, ["tags", "attachments", "reminders"])
     return t
 
 
@@ -107,12 +122,13 @@ async def patch_task(
     payload: TaskPatch,
     _: Annotated[TelegramUser, Depends(require_owner)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ):
     t = await db.get(Task, task_id)
     if t is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
 
-    fields = payload.model_dump(exclude_unset=True)
+    fields = payload.model_dump(exclude_unset=True, exclude={"reminders"})
 
     # Apply plain scalar fields first (recurrence_json may be needed for completion).
     for key in _TASK_FIELDS:
@@ -124,8 +140,18 @@ async def patch_task(
             else:
                 setattr(t, key, value)
 
-    if payload.tag_ids is not None:
-        await svc.set_task_tags(db, task_id, payload.tag_ids)
+    try:
+        if payload.tag_ids is not None:
+            await svc.set_task_tags(db, task_id, payload.tag_ids)
+
+        timezone = ZoneInfo(settings.app_timezone)
+        if "reminders" in payload.model_fields_set:
+            await reminder_svc.replace_reminders(db, t, payload.reminders or [], timezone)
+        elif {"due_date", "due_time"} & payload.model_fields_set:
+            await reminder_svc.reschedule_unsent_reminders(db, t, timezone)
+    except ReminderRuleError as exc:
+        await db.rollback()
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
     next_task = None
     if payload.status is not None:
@@ -137,7 +163,7 @@ async def patch_task(
 
     await db.flush()
     await db.commit()
-    await db.refresh(t)
+    await db.refresh(t, ["reminders"])
 
     result = TaskPatchResult(task=await _build_detail(db, t))
     if next_task is not None:
