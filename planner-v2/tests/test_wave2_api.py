@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from planner.api.app import create_app
 from planner.api.deps import get_db
-from planner.db.models import Project
+from planner.db.models import Project, Task
 from tests.test_auth_initdata import make_init_data
 
 HDR = {"X-Telegram-Init-Data": make_init_data()}
@@ -162,16 +162,21 @@ def _new_timed_task_with_reminder(client):
     return response.json()["id"]
 
 
-def test_patch_due_time_recalculates_unsent_reminder(client):
+async def test_patch_due_time_recalculates_unsent_reminder(client, db_session):
     task_id = _new_timed_task_with_reminder(client)
-    before = client.get(f"/api/tasks/{task_id}", headers=HDR).json()["reminders"]
+    task = await db_session.get(Task, task_id)
+    assert task is not None
+    await db_session.refresh(task, ["reminders"])
+    before = task.reminders[0].fire_at
+
     response = client.patch(
         f"/api/tasks/{task_id}",
         headers=HDR,
         json={"due_time": "20:00:00"},
     )
     assert response.status_code == 200, response.text
-    assert response.json()["task"]["reminders"] == before
+    await db_session.refresh(task, ["reminders"])
+    assert task.reminders[0].fire_at != before
 
 
 def test_atomic_patch_can_clear_date_and_reminders(client):
