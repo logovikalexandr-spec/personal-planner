@@ -64,6 +64,7 @@ async def run_worker() -> None:
         claim_token = datetime.now(UTC)
         async with session_scope() as session:
             reminder_ids = await claim_due_reminders(session, claim_token)
+        touch_heartbeat()
         for reminder_id in reminder_ids:
             try:
                 await deliver_claimed_reminder(
@@ -76,7 +77,6 @@ async def run_worker() -> None:
                 raise
             except Exception:
                 log.exception("reminder processing crashed", reminder_id=reminder_id)
-        touch_heartbeat()
         await asyncio.sleep(15)
 
 

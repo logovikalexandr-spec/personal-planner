@@ -495,6 +495,7 @@ async def test_worker_polls_and_delivers_each_claim(monkeypatch):
 
     delivered = []
     heartbeat = []
+    events = []
     logged = []
 
     @asynccontextmanager
@@ -502,23 +503,30 @@ async def test_worker_polls_and_delivers_each_claim(monkeypatch):
         yield object()
 
     async def fake_claim(session, now):
+        events.append("poll")
         return [7, 8]
 
     async def fake_count(session, now):
         return 3
 
     async def fake_deliver(reminder_id, *, claim_token, now, sender):
+        events.append(f"deliver:{reminder_id}")
         delivered.append((reminder_id, claim_token, sender))
 
     async def stop_after_one_poll(seconds):
         assert seconds == 15
+        events.append("sleep")
         raise StopAsyncIteration
+
+    def record_heartbeat():
+        events.append("heartbeat")
+        heartbeat.append(True)
 
     monkeypatch.setattr(worker, "session_scope", fake_scope)
     monkeypatch.setattr(worker, "claim_due_reminders", fake_claim)
     monkeypatch.setattr(worker, "count_ready_reminders", fake_count)
     monkeypatch.setattr(worker, "deliver_claimed_reminder", fake_deliver)
-    monkeypatch.setattr(worker, "touch_heartbeat", lambda: heartbeat.append(True))
+    monkeypatch.setattr(worker, "touch_heartbeat", record_heartbeat)
     monkeypatch.setattr(worker.asyncio, "sleep", stop_after_one_poll)
     monkeypatch.setattr(
         worker.log,
@@ -533,9 +541,52 @@ async def test_worker_polls_and_delivers_each_claim(monkeypatch):
     assert delivered[0][1] == delivered[1][1]
     assert delivered[0][2] is worker.notify_owner
     assert heartbeat == [True]
+    assert events == ["poll", "heartbeat", "deliver:7", "deliver:8", "sleep"]
     assert logged == [
         ("reminder worker started", {"overdue_ready_count": 3}),
     ]
+
+
+async def test_worker_heartbeats_before_slow_delivery_completes(monkeypatch):
+    from planner.reminders import worker
+
+    delivery_started = asyncio.Event()
+    release_delivery = asyncio.Event()
+    heartbeat_written = asyncio.Event()
+
+    @asynccontextmanager
+    async def fake_scope():
+        yield object()
+
+    async def fake_count(session, now):
+        return 0
+
+    async def fake_claim(session, now):
+        return [7]
+
+    async def slow_delivery(reminder_id, *, claim_token, now, sender):
+        delivery_started.set()
+        await release_delivery.wait()
+
+    async def stop_after_one_poll(seconds):
+        raise StopAsyncIteration
+
+    monkeypatch.setattr(worker, "session_scope", fake_scope)
+    monkeypatch.setattr(worker, "count_ready_reminders", fake_count)
+    monkeypatch.setattr(worker, "claim_due_reminders", fake_claim)
+    monkeypatch.setattr(worker, "deliver_claimed_reminder", slow_delivery)
+    monkeypatch.setattr(worker, "touch_heartbeat", heartbeat_written.set)
+    monkeypatch.setattr(worker.asyncio, "sleep", stop_after_one_poll)
+
+    worker_task = asyncio.create_task(worker.run_worker())
+    try:
+        await asyncio.wait_for(delivery_started.wait(), timeout=1)
+        assert not worker_task.done()
+        assert heartbeat_written.is_set()
+    finally:
+        release_delivery.set()
+        with pytest.raises(StopAsyncIteration):
+            await worker_task
 
 
 async def test_worker_isolates_unexpected_delivery_failure(monkeypatch):
