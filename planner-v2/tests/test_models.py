@@ -39,5 +39,10 @@ def test_reminder_delivery_columns_and_index():
     assert {"fire_at", "sent_at", "attempts", "last_error", "claimed_at", "next_attempt_at"} <= set(
         columns.keys()
     )
+    assert columns.fire_at.nullable is False
     assert columns.attempts.nullable is False
     assert any(index.name == "ix_reminder_delivery_due" for index in Reminder.__table__.indexes)
+
+
+def test_task_has_no_legacy_reminder_timestamp():
+    assert "reminder_at" not in Task.__table__.c

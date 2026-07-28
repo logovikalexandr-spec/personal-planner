@@ -92,7 +92,6 @@ class Task(Base):
     due_time: Mapped[time | None] = mapped_column(Time, default=None)
     end_date: Mapped[date | None] = mapped_column(Date, default=None)
     end_time: Mapped[time | None] = mapped_column(Time, default=None)
-    reminder_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     recurrence: Mapped[str | None] = mapped_column(String(100), default=None)
     recurrence_json: Mapped[dict | None] = mapped_column(JSON, default=None)
     # status ∈ todo | in_progress | done | wont_do | archived
@@ -176,7 +175,7 @@ class Reminder(Base):
     kind: Mapped[str] = mapped_column(String(10))
     offset_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
     at_time: Mapped[time | None] = mapped_column(Time, default=None)
-    fire_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    fire_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     last_error: Mapped[str | None] = mapped_column(String, default=None)

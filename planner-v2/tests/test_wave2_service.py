@@ -163,7 +163,14 @@ async def test_generate_next_exhausted_recurrence_creates_no_reminders(db_sessio
     )
     db_session.add(current)
     await db_session.flush()
-    db_session.add(Reminder(task_id=current.id, kind="relative", offset_minutes=30))
+    db_session.add(
+        Reminder(
+            task_id=current.id,
+            kind="relative",
+            offset_minutes=30,
+            fire_at=datetime(2026, 7, 27, 15, 30, tzinfo=UTC),
+        )
+    )
     await db_session.flush()
 
     next_task = await svc.generate_next(db_session, current)
