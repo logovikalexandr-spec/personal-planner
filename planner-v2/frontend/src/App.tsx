@@ -132,6 +132,17 @@ function AppMain() {
   }, []);
 
   useEffect(() => {
+    if (taskIdFromSearch(window.location.search) == null) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("task");
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+  }, []);
+
+  useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(null), 4000);
     return () => window.clearTimeout(timer);

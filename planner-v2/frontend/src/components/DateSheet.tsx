@@ -48,9 +48,9 @@ export function DateSheet({ initial, onApply, onClose }: { initial: DateValue; o
   const [endDate, setEndDate] = useState<string | null>(initial.end_date);
   const [dueTime, setDueTime] = useState<string | null>(initial.due_time);
   const [endTime, setEndTime] = useState<string | null>(initial.end_time);
-  // «весь день» по умолчанию = только когда задача уже многодневная без времени
+  // Отсутствие due_time — канонический all-day, независимо от длительности задачи.
   const [allDay, setAllDay] = useState<boolean>(
-    !!initial.end_date && initial.end_date !== initial.due_date && !initial.due_time && !initial.end_time,
+    !!initial.due_date && !initial.due_time,
   );
   const [reminderMin, setReminderMin] = useState<number | null>(() => {
     const rule = initial.reminders[0];
@@ -102,6 +102,7 @@ export function DateSheet({ initial, onApply, onClose }: { initial: DateValue; o
   }
 
   function apply() {
+    const reminderIsAllDay = allDay || !dueTime;
     onApply({
       due_date: dueDate,
       due_time: allDay ? null : dueTime,
@@ -109,7 +110,7 @@ export function DateSheet({ initial, onApply, onClose }: { initial: DateValue; o
       end_time: allDay ? null : endTime,
       reminders: reminderMin == null || !dueDate
         ? []
-        : toReminderInputs(allDay
+        : toReminderInputs(reminderIsAllDay
           ? { allDay: true, atTime: "09:00" }
           : { allDay: false, offsetMinutes: reminderMin }),
       recurrence: recurrence || null,

@@ -54,14 +54,25 @@ async function mockApp(page: Page, taskStatus = 200) {
 
 test("opens a task from the Telegram reminder deep-link", async ({ page }) => {
   await mockApp(page);
-  await page.goto("/app/?task=42");
+  await page.goto("/app/?task=42&view=timeline#today");
   await expect(page.getByText("Подготовить документы")).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/\?view=timeline#today$/);
+
+  await page.getByRole("button", { name: "Назад" }).click();
+  await expect(page.locator(".detail-overlay")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".detail-overlay")).toHaveCount(0);
 });
 
 test("closes a missing task and keeps the main app available", async ({ page }) => {
   await mockApp(page, 404);
-  await page.goto("/app/?task=42");
+  await page.goto("/app/?task=42&view=timeline#today");
   await expect(page.locator(".detail-overlay")).toHaveCount(0);
   await expect(page.getByText("Задача больше недоступна")).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/\?view=timeline#today$/);
   await expect(page.locator(".app")).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator(".detail-overlay")).toHaveCount(0);
+  await expect(page.getByText("Задача больше недоступна")).toHaveCount(0);
 });
