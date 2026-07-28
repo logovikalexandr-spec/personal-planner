@@ -36,6 +36,9 @@ packages = ["src/planner"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = [
+    "postgres: requires TEST_POSTGRES_URL backed by PostgreSQL",
+]
 
 [tool.ruff]
 line-length = 100

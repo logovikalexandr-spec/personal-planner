@@ -18,15 +18,17 @@ async def test_notify_owner_sends(monkeypatch):
         def __init__(self, token):
             sent["token"] = token
 
-        async def send_message(self, chat_id, text):
+        async def send_message(self, chat_id, text, reply_markup=None):
             sent["chat_id"] = chat_id
             sent["text"] = text
+            sent["reply_markup"] = reply_markup
 
     import planner.bot.utils as u
     monkeypatch.setattr(u, "Bot", FakeBot)
     await u.notify_owner("привет")
     assert sent["text"] == "привет"
     assert sent["chat_id"] == 555
+    assert sent["reply_markup"] is None
 
 
 @pytest.mark.asyncio
