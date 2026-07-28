@@ -275,6 +275,91 @@ async def test_replace_reminders_empty_clears(db_session):
 
 
 @pytest.mark.asyncio
+async def test_replace_reminders_preserves_sent_rule_on_noop_save(db_session):
+    await _inbox(db_session)
+    t = await svc.create_task(
+        db_session, title="x", due_date=date(2026, 7, 28), due_time=time(18)
+    )
+    reminders = await reminder_svc.replace_reminders(
+        db_session, t, [ReminderIn(kind="relative", offset_minutes=30)], ZoneInfo("Europe/Prague")
+    )
+    sent = reminders[0]
+    sent.sent_at = datetime(2026, 7, 27, 16, tzinfo=UTC)
+    sent.attempts = 2
+    sent.next_attempt_at = datetime(2026, 7, 27, 17, tzinfo=UTC)
+    await db_session.flush()
+
+    again = await reminder_svc.replace_reminders(
+        db_session, t, [ReminderIn(kind="relative", offset_minutes=30)], ZoneInfo("Europe/Prague")
+    )
+
+    assert again == [sent]
+    assert sent.sent_at == datetime(2026, 7, 27, 16, tzinfo=UTC)
+    assert sent.attempts == 2
+    assert sent.next_attempt_at == datetime(2026, 7, 27, 17, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_replace_reminders_reschedules_matching_unsent_rule(db_session):
+    await _inbox(db_session)
+    t = await svc.create_task(
+        db_session, title="x", due_date=date(2026, 7, 28), due_time=time(18)
+    )
+    reminder = (await reminder_svc.replace_reminders(
+        db_session, t, [ReminderIn(kind="relative", offset_minutes=30)], ZoneInfo("Europe/Prague")
+    ))[0]
+    before = reminder.fire_at
+    reminder.claimed_at = datetime(2026, 7, 27, 16, tzinfo=UTC)
+    reminder.next_attempt_at = datetime(2026, 7, 27, 17, tzinfo=UTC)
+    reminder.last_error = "old failure"
+    t.due_time = time(20)
+
+    again = await reminder_svc.replace_reminders(
+        db_session, t, [ReminderIn(kind="relative", offset_minutes=30)], ZoneInfo("Europe/Prague")
+    )
+
+    assert again == [reminder]
+    assert reminder.fire_at != before
+    assert reminder.claimed_at is None
+    assert reminder.next_attempt_at is None
+    assert reminder.last_error is None
+
+
+@pytest.mark.asyncio
+async def test_replace_reminders_reorders_rules_without_crossing_delivery_state(db_session):
+    await _inbox(db_session)
+    t = await svc.create_task(
+        db_session, title="x", due_date=date(2026, 7, 28), due_time=time(18)
+    )
+    relative, absolute = await reminder_svc.replace_reminders(
+        db_session,
+        t,
+        [
+            ReminderIn(kind="relative", offset_minutes=30),
+            ReminderIn(kind="absolute", at_time=time(9)),
+        ],
+        ZoneInfo("Europe/Prague"),
+    )
+    relative.sent_at = datetime(2026, 7, 27, 16, tzinfo=UTC)
+    relative.attempts = 1
+    await db_session.flush()
+
+    reordered = await reminder_svc.replace_reminders(
+        db_session,
+        t,
+        [
+            ReminderIn(kind="absolute", at_time=time(9)),
+            ReminderIn(kind="relative", offset_minutes=30),
+        ],
+        ZoneInfo("Europe/Prague"),
+    )
+
+    assert reordered == [absolute, relative]
+    assert reordered[1].sent_at == datetime(2026, 7, 27, 16, tzinfo=UTC)
+    assert reordered[1].attempts == 1
+
+
+@pytest.mark.asyncio
 async def test_reschedule_unsent_reminders_skips_sent_reminders(db_session):
     await _inbox(db_session)
     t = await svc.create_task(

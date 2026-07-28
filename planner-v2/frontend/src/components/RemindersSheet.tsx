@@ -34,6 +34,9 @@ export function RemindersSheet({
   const [atTime, setAtTime] = useState<string>(
     () => initial.find((r) => r.kind === "absolute")?.at_time?.slice(0, 5) ?? "09:00",
   );
+  const [allDayEnabled, setAllDayEnabled] = useState(
+    () => initial.some((r) => r.kind === "absolute"),
+  );
 
   function toggle(min: number) {
     setOffsets((cur) => (cur.includes(min) ? cur.filter((x) => x !== min) : [...cur, min].sort((a, b) => a - b)));
@@ -48,7 +51,7 @@ export function RemindersSheet({
 
   function done() {
     const out: ReminderInput[] = allDay
-      ? [{ kind: "absolute", at_time: atTime.length === 5 ? `${atTime}:00` : atTime }]
+      ? (allDayEnabled ? [{ kind: "absolute", at_time: atTime.length === 5 ? `${atTime}:00` : atTime }] : [])
       : offsets.map((min) => ({ kind: "relative", offset_minutes: min }));
     onApply(out);
     onClose();
@@ -65,11 +68,19 @@ export function RemindersSheet({
       </div>
 
       {allDay ? (
-        <div className="dr-row" style={{ borderTop: "none" }}>
-          <span>Время напоминания</span>
-          <input type="time" className="dr-input" value={atTime}
-            onChange={(e) => setAtTime(e.target.value || "09:00")} />
-        </div>
+        <>
+          <button className={`opt-row ${allDayEnabled ? "sel" : ""}`} onClick={() => setAllDayEnabled((v) => !v)}>
+            <span className="opt-label">Напоминание</span>
+            {allDayEnabled && <span className="opt-check"><IcoCheck /></span>}
+          </button>
+          {allDayEnabled && (
+            <div className="dr-row" style={{ borderTop: "none" }}>
+              <span>Время напоминания</span>
+              <input type="time" className="dr-input" value={atTime}
+                onChange={(e) => setAtTime(e.target.value || "09:00")} />
+            </div>
+          )}
+        </>
       ) : (
         <>
           {PRESETS.map((p) => {

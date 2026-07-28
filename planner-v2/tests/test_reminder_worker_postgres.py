@@ -123,12 +123,14 @@ async def test_stale_owner_cannot_send_after_reclaim(postgres_engine, monkeypatc
             claim_token=stale_claim,
             now=reclaimed_at,
             sender=sender,
+            clock=lambda: reclaimed_at,
         ),
         delivery.deliver_claimed_reminder(
             reminder_id,
             claim_token=reclaimed_at,
             now=reclaimed_at,
             sender=sender,
+            clock=lambda: reclaimed_at,
         ),
     )
 
@@ -184,6 +186,7 @@ async def test_reclaim_skips_row_locked_during_delivery(postgres_engine, monkeyp
             claim_token=claim_token,
             now=reclaim_at,
             sender=waiting_sender,
+            clock=lambda: reclaim_at,
         )
     )
     await asyncio.wait_for(sender_started.wait(), timeout=2)

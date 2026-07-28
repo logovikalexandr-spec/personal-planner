@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest_asyncio
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -188,6 +190,31 @@ async def test_patch_due_time_recalculates_unsent_reminder(client, db_session):
     assert response.status_code == 200, response.text
     await db_session.refresh(task, ["reminders"])
     assert task.reminders[0].fire_at != before
+
+
+async def test_taskdetail_style_patch_preserves_sent_reminder(client, db_session):
+    task_id = _new_timed_task_with_reminder(client)
+    task = await db_session.get(Task, task_id)
+    assert task is not None
+    await db_session.refresh(task, ["reminders"])
+    sent = task.reminders[0]
+    sent_id = sent.id
+    sent_at = datetime(2026, 7, 27, 16, tzinfo=UTC)
+    sent.sent_at = sent_at
+    sent.attempts = 1
+    await db_session.commit()
+
+    response = client.patch(
+        f"/api/tasks/{task_id}",
+        headers=HDR,
+        json={"reminders": [{"kind": "relative", "offset_minutes": 30}]},
+    )
+    assert response.status_code == 200, response.text
+    await db_session.refresh(task, ["reminders"])
+    assert len(task.reminders) == 1
+    assert task.reminders[0].id == sent_id
+    assert task.reminders[0].sent_at == sent_at
+    assert task.reminders[0].attempts == 1
 
 
 def test_atomic_patch_can_clear_date_and_reminders(client):

@@ -1,7 +1,6 @@
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from planner.api.schemas import ReminderIn
@@ -51,27 +50,61 @@ async def replace_reminders(
     rules: list[ReminderIn],
     timezone: ZoneInfo,
 ) -> list[Reminder]:
-    await session.execute(delete(Reminder).where(Reminder.task_id == task.id))
-    created = []
+    await session.flush()
+    await session.refresh(task, ["reminders"])
+
+    # Consume each matching row once. This preserves delivery state across the
+    # unconditional TaskDetail PATCH while still supporting duplicate rules.
+    existing_by_rule: dict[tuple[str, int | None, time | None], list[Reminder]] = {}
+    for reminder in task.reminders:
+        key = (reminder.kind, reminder.offset_minutes, reminder.at_time)
+        existing_by_rule.setdefault(key, []).append(reminder)
+
+    reconciled: list[Reminder] = []
     for rule in rules:
-        reminder = Reminder(
-            task_id=task.id,
-            kind=rule.kind,
-            offset_minutes=rule.offset_minutes,
-            at_time=rule.at_time,
-            fire_at=calculate_fire_at(
-                due_date=task.due_date,
-                due_time=task.due_time,
+        key = (rule.kind, rule.offset_minutes, rule.at_time)
+        matching = existing_by_rule.get(key, [])
+        if matching:
+            reminder = matching.pop(0)
+            # Schedule edits affect unsent matching rules only. A no-op PATCH
+            # leaves all delivery fields (including an active lease) intact.
+            if reminder.sent_at is None:
+                fire_at = calculate_fire_at(
+                    due_date=task.due_date,
+                    due_time=task.due_time,
+                    kind=rule.kind,
+                    offset_minutes=rule.offset_minutes,
+                    at_time=rule.at_time,
+                    timezone=timezone,
+                )
+                if reminder.fire_at != fire_at:
+                    reminder.fire_at = fire_at
+                    reminder.claimed_at = None
+                    reminder.next_attempt_at = None
+                    reminder.last_error = None
+        else:
+            reminder = Reminder(
+                task_id=task.id,
                 kind=rule.kind,
                 offset_minutes=rule.offset_minutes,
                 at_time=rule.at_time,
-                timezone=timezone,
-            ),
-        )
-        session.add(reminder)
-        created.append(reminder)
+                fire_at=calculate_fire_at(
+                    due_date=task.due_date,
+                    due_time=task.due_time,
+                    kind=rule.kind,
+                    offset_minutes=rule.offset_minutes,
+                    at_time=rule.at_time,
+                    timezone=timezone,
+                ),
+            )
+            session.add(reminder)
+        reconciled.append(reminder)
+
+    for remaining in existing_by_rule.values():
+        for reminder in remaining:
+            await session.delete(reminder)
     await session.flush()
-    return created
+    return reconciled
 
 
 async def clone_reminder_rules(

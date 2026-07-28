@@ -14,3 +14,10 @@ export function toReminderInputs(selection: ReminderPayloadSelection): ReminderI
     ? []
     : [{ kind: "relative", offset_minutes: selection.offsetMinutes }];
 }
+
+export function toAllDayReminderInputs(reminders: ReminderInput[]): ReminderInput[] {
+  if (reminders.length === 0) return [];
+  // Relative rules have no valid all-day interpretation. One canonical morning
+  // absolute rule is both valid for the API and representable in the sheet.
+  return [{ kind: "absolute", at_time: "09:00:00" }];
+}

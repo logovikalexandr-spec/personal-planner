@@ -72,6 +72,7 @@ async def run_worker() -> None:
                     claim_token=claim_token,
                     now=datetime.now(UTC),
                     sender=notify_owner,
+                    clock=lambda: datetime.now(UTC),
                 )
             except asyncio.CancelledError:
                 raise

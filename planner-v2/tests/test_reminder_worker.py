@@ -279,6 +279,7 @@ async def test_success_marks_sent_and_clears_claim(db_session, due_reminder, mon
         claim_token=now,
         now=now,
         sender=sender,
+        clock=lambda: now,
     )
     await db_session.refresh(due_reminder)
     assert len(sent) == 1
@@ -338,12 +339,14 @@ async def test_failure_schedules_retry_and_batch_continues(db_session, monkeypat
         claim_token=now,
         now=now,
         sender=sender,
+        clock=lambda: now,
     )
     await delivery.deliver_claimed_reminder(
         second.id,
         claim_token=now,
         now=now,
         sender=sender,
+        clock=lambda: now,
     )
     await db_session.refresh(first)
     await db_session.refresh(second)
@@ -355,6 +358,77 @@ async def test_failure_schedules_retry_and_batch_continues(db_session, monkeypat
     assert first.claimed_at is None
     assert as_utc(second.sent_at) == now
     assert second.claimed_at is None
+
+
+async def test_delivery_uses_completion_clock_after_slow_sender(
+    db_session, due_reminder, monkeypatch
+):
+    from planner.reminders import delivery
+
+    claim_token = utc(2026, 7, 27, 15, 30)
+    completed_at = claim_token + timedelta(seconds=7)
+    sender_finished = False
+
+    @asynccontextmanager
+    async def same_session():
+        yield db_session
+
+    monkeypatch.setattr(delivery, "session_scope", same_session)
+
+    async def slow_sender(text, *, reply_markup=None):
+        nonlocal sender_finished
+        await asyncio.sleep(0)
+        sender_finished = True
+
+    def clock():
+        assert sender_finished
+        return completed_at
+
+    await delivery.deliver_claimed_reminder(
+        due_reminder.id,
+        claim_token=claim_token,
+        now=claim_token,
+        sender=slow_sender,
+        clock=clock,
+    )
+    await db_session.refresh(due_reminder)
+    assert as_utc(due_reminder.sent_at) == completed_at
+
+
+async def test_delivery_backoff_starts_when_slow_sender_fails(
+    db_session, due_reminder, monkeypatch
+):
+    from planner.reminders import delivery
+
+    claim_token = utc(2026, 7, 27, 15, 30)
+    failed_at = claim_token + timedelta(seconds=11)
+    sender_finished = False
+
+    @asynccontextmanager
+    async def same_session():
+        yield db_session
+
+    monkeypatch.setattr(delivery, "session_scope", same_session)
+
+    async def slow_sender(text, *, reply_markup=None):
+        nonlocal sender_finished
+        await asyncio.sleep(0)
+        sender_finished = True
+        raise RuntimeError("telegram unavailable")
+
+    def clock():
+        assert sender_finished
+        return failed_at
+
+    await delivery.deliver_claimed_reminder(
+        due_reminder.id,
+        claim_token=claim_token,
+        now=claim_token,
+        sender=slow_sender,
+        clock=clock,
+    )
+    await db_session.refresh(due_reminder)
+    assert as_utc(due_reminder.next_attempt_at) == failed_at + timedelta(seconds=30)
 
 
 async def test_malformed_reminder_retries_and_next_reminder_sends(db_session, monkeypatch):
@@ -404,6 +478,7 @@ async def test_malformed_reminder_retries_and_next_reminder_sends(db_session, mo
             claim_token=claim_token,
             now=claim_token,
             sender=sender,
+            clock=lambda: claim_token,
         )
 
     await db_session.refresh(malformed)
@@ -484,6 +559,7 @@ async def test_delivery_skips_unclaimed_or_closed_task(db_session, monkeypatch):
         claim_token=now,
         now=now,
         sender=sender,
+        clock=lambda: now,
     )
     await db_session.refresh(reminder)
     assert reminder.sent_at is None
@@ -509,7 +585,7 @@ async def test_worker_polls_and_delivers_each_claim(monkeypatch):
     async def fake_count(session, now):
         return 3
 
-    async def fake_deliver(reminder_id, *, claim_token, now, sender):
+    async def fake_deliver(reminder_id, *, claim_token, now, sender, clock):
         events.append(f"deliver:{reminder_id}")
         delivered.append((reminder_id, claim_token, sender))
 
@@ -564,7 +640,7 @@ async def test_worker_heartbeats_before_slow_delivery_completes(monkeypatch):
     async def fake_claim(session, now):
         return [7]
 
-    async def slow_delivery(reminder_id, *, claim_token, now, sender):
+    async def slow_delivery(reminder_id, *, claim_token, now, sender, clock):
         delivery_started.set()
         await release_delivery.wait()
 
@@ -605,7 +681,7 @@ async def test_worker_isolates_unexpected_delivery_failure(monkeypatch):
     async def fake_claim(session, now):
         return [7, 8]
 
-    async def fake_deliver(reminder_id, *, claim_token, now, sender):
+    async def fake_deliver(reminder_id, *, claim_token, now, sender, clock):
         attempted.append(reminder_id)
         if reminder_id == 7:
             raise RuntimeError("database connection reset")

@@ -4,6 +4,7 @@ import { Sheet } from "./Sheet";
 import { RecurrenceSheet } from "./RecurrenceSheet";
 import { RemindersSheet } from "./RemindersSheet";
 import { IcoBell, IcoChevron, IcoClock, IcoRepeat } from "./icons";
+import { toAllDayReminderInputs } from "../lib/reminderPayload";
 
 // Мокап A: мини-календарь + сегмент дата/длительность + all-day тоггл + входы Повтор/Напоминание.
 // Это Волна-2 версия пикера даты (TaskDetail). Эмитит due/end + recurrence_json + reminders единым apply.
@@ -103,7 +104,11 @@ export function DateDurationSheet({
   function toggleAllDay() {
     setAllDay((v) => {
       const next = !v;
-      if (next) { setDueTime(null); setEndTime(null); }
+      if (next) {
+        setDueTime(null);
+        setEndTime(null);
+        setReminders(toAllDayReminderInputs);
+      }
       return next;
     });
   }

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import structlog
@@ -18,6 +18,7 @@ from planner.reminders.formatting import format_notification
 log = structlog.get_logger()
 
 ReminderSender = Callable[..., Awaitable[None]]
+Clock = Callable[[], datetime]
 
 
 def retry_delay(attempts: int) -> timedelta:
@@ -72,6 +73,7 @@ async def deliver_claimed_reminder(
     claim_token: datetime,
     now: datetime,
     sender: ReminderSender,
+    clock: Clock | None = None,
 ) -> None:
     async with session_scope() as session:
         statement = (
@@ -107,9 +109,10 @@ async def deliver_claimed_reminder(
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            completed_at = (clock or (lambda: datetime.now(UTC)))()
             reminder.attempts += 1
             reminder.last_error = str(exc)[:2000]
-            reminder.next_attempt_at = now + retry_delay(reminder.attempts)
+            reminder.next_attempt_at = completed_at + retry_delay(reminder.attempts)
             reminder.claimed_at = None
             log.warning(
                 "reminder delivery failed",
@@ -118,7 +121,7 @@ async def deliver_claimed_reminder(
                 attempt=reminder.attempts,
             )
         else:
-            reminder.sent_at = now
+            reminder.sent_at = (clock or (lambda: datetime.now(UTC)))()
             reminder.last_error = None
             reminder.next_attempt_at = None
             reminder.claimed_at = None

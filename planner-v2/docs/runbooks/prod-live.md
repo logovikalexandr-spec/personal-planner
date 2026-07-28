@@ -28,8 +28,10 @@
 ## Операции
 - Логи: `docker logs planner-bot`, `docker logs planner-api`,
   `docker logs planner-reminders`.
-- Рестарт: `cd /root/planner-v2-src/planner-v2 && docker compose -f docker-compose.prod.yml restart`.
-- Обновить код: `cd /root/planner-v2-src && git pull --ff-only && cd planner-v2 && docker compose -f docker-compose.prod.yml up -d --build`.
+- Рестарт активного релиза: `docker compose -p planner-v2 -f /root/planner-reminders-release-<SHA>/planner-v2/docker-compose.prod.yml restart`.
+- Не выполнять `git pull` в `/root/planner-v2-src`: это сохранённый грязный checkout и
+  rollback-источник. Каждый релиз разворачивается в отдельную чистую директорию по
+  процедуре ниже.
 - Откат бота к v1: `docker start pp-bot` ПОСЛЕ остановки planner-bot (иначе конфликт токена): `docker stop planner-bot && docker start pp-bot`.
 
 ## Деплой Telegram-напоминаний
@@ -44,16 +46,26 @@ docker exec planner-postgres pg_dump -U planner -d planner -Fc \
 ls -lh /root/backups/planner-before-reminders-*.dump
 ```
 
-Затем обновить и пересобрать весь стек:
+Затем собрать чистый release archive на доверенной машине и передать его по
+одобренному private-source каналу. В примере используется SSH; archive не включает
+неотслеживаемые файлы и секреты.
 
 ```bash
-cd /root/planner-v2-src
-git pull --ff-only
-cd planner-v2
-docker compose -f docker-compose.prod.yml build
-docker compose -f docker-compose.prod.yml up -d
-docker compose -f docker-compose.prod.yml ps
+RELEASE_SHA=<verified-commit-sha>
+git archive --format=tar "$RELEASE_SHA" planner-v2 | \
+  ssh root@188.245.42.4 "set -eu; release=/root/planner-reminders-release-$RELEASE_SHA; \
+    rm -rf \"\$release\"; mkdir -p \"\$release\"; tar -xf - -C \"\$release\""
+
+ssh root@188.245.42.4 "set -eu; release=/root/planner-reminders-release-$RELEASE_SHA/planner-v2; \
+  umask 077; cp /root/planner-v2-src/planner-v2/.env \"\$release/.env\"; chmod 600 \"\$release/.env\"; \
+  docker compose -p planner-v2 -f \"\$release/docker-compose.prod.yml\" config >/dev/null; \
+  docker compose -p planner-v2 -f \"\$release/docker-compose.prod.yml\" build; \
+  docker compose -p planner-v2 -f \"\$release/docker-compose.prod.yml\" up -d; \
+  docker compose -p planner-v2 -f \"\$release/docker-compose.prod.yml\" ps"
 ```
+
+Команда копирует существующий `.env` с правами `0600` и ни разу не выводит его
+содержимое. Нельзя передавать `.env` в `git archive`, чат или stdout.
 
 Проверка worker, API, Mini App и отсутствия конфликта Telegram polling:
 
@@ -69,19 +81,27 @@ docker inspect --format \
 
 `grep` должен вернуть пустой результат, а архивный `pp-bot` — `no exited`.
 
-После phase-A миграции проверить, что все правила доставляемы и legacy-поле
-больше не используется:
+Проверить, что все правила доставляемы. Для phase B колонка уже удалена, поэтому
+не обращаться к `task.reminder_at`; вместо этого проверить схему и миграционную
+голову текущего release:
 
 ```bash
 docker exec planner-postgres psql -U planner -d planner -c \
   'SELECT count(*) AS unschedulable_rules FROM reminder WHERE fire_at IS NULL;'
 docker exec planner-postgres psql -U planner -d planner -c \
-  'SELECT count(*) AS remaining_legacy_values FROM task WHERE reminder_at IS NOT NULL;'
+  "SELECT EXISTS (
+     SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'task' AND column_name = 'reminder_at'
+   ) AS legacy_reminder_at_column_present;"
+docker compose -p planner-v2 \
+  -f /root/planner-reminders-release-$RELEASE_SHA/planner-v2/docker-compose.prod.yml \
+  run --rm migrate alembic current
 ```
 
-Если `unschedulable_rules` не равен нулю, сначала вывести `task_id`, поля
-правила и срок задачи, затем пересохранить правило через canonical API.
-Пользовательские правила нельзя молча удалять.
+`legacy_reminder_at_column_present` должен быть `f`, а `alembic current` —
+текущей головой образа. Если `unschedulable_rules` не равен нулю, сначала вывести
+`task_id`, поля правила и срок задачи, затем пересохранить правило через canonical
+API. Пользовательские правила нельзя молча удалять.
 
 Проверка фактических доставок:
 
@@ -96,6 +116,21 @@ docker logs --since 20m planner-reminders
 просроченная доставка после остановки/запуска `planner-reminders`. В каждом
 сценарии сообщение должно прийти один раз, а кнопка `Открыть задачу` должна
 открыть нужную карточку.
+
+## Rollback release
+
+Если health/API/Mini App проверка не проходит, поднять предыдущий сохранённый
+release с тем же именем Compose-проекта. Для первого archive-релиза предыдущим
+источником остаётся нетронутый `/root/planner-v2-src/planner-v2`:
+
+```bash
+PREVIOUS=/root/planner-v2-src/planner-v2
+docker compose -p planner-v2 -f "$PREVIOUS/docker-compose.prod.yml" up -d --build
+docker compose -p planner-v2 -f "$PREVIOUS/docker-compose.prod.yml" ps
+```
+
+Не удалять новую release-директорию до завершения проверки и подтверждённого
+rollback/успеха: она нужна для воспроизводимости и разбора инцидента.
 
 ## Что НЕ сделано (следующие фазы)
 - LLM/AI-копайлот (ANTHROPIC_API_KEY уже в .env, но код Phase 4 ещё не написан).
