@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import structlog
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import contains_eager
 
 from planner.config import get_settings
 from planner.db.models import Reminder, Task
@@ -24,23 +25,36 @@ def retry_delay(attempts: int) -> timedelta:
     return timedelta(seconds=seconds[attempts - 1] if 1 <= attempts <= 3 else 3600)
 
 
+def _ready_conditions(now: datetime):
+    lease_cutoff = now - timedelta(minutes=5)
+    return (
+        Reminder.sent_at.is_(None),
+        Reminder.fire_at.is_not(None),
+        Reminder.fire_at <= now,
+        or_(Reminder.next_attempt_at.is_(None), Reminder.next_attempt_at <= now),
+        or_(Reminder.claimed_at.is_(None), Reminder.claimed_at <= lease_cutoff),
+        Task.status.in_(("todo", "in_progress")),
+    )
+
+
+async def count_ready_reminders(session: AsyncSession, now: datetime) -> int:
+    statement = (
+        select(func.count(Reminder.id))
+        .join(Reminder.task)
+        .where(*_ready_conditions(now))
+    )
+    return int((await session.scalar(statement)) or 0)
+
+
 async def claim_due_reminders(
     session: AsyncSession,
     now: datetime,
     limit: int = 50,
 ) -> list[int]:
-    lease_cutoff = now - timedelta(minutes=5)
     statement = (
         select(Reminder)
         .join(Reminder.task)
-        .where(
-            Reminder.sent_at.is_(None),
-            Reminder.fire_at.is_not(None),
-            Reminder.fire_at <= now,
-            or_(Reminder.next_attempt_at.is_(None), Reminder.next_attempt_at <= now),
-            or_(Reminder.claimed_at.is_(None), Reminder.claimed_at <= lease_cutoff),
-            Task.status.in_(("todo", "in_progress")),
-        )
+        .where(*_ready_conditions(now))
         .order_by(Reminder.fire_at, Reminder.id)
         .limit(limit)
         .with_for_update(skip_locked=True)
@@ -55,17 +69,23 @@ async def claim_due_reminders(
 async def deliver_claimed_reminder(
     reminder_id: int,
     *,
+    claim_token: datetime,
     now: datetime,
     sender: ReminderSender,
 ) -> None:
     async with session_scope() as session:
         statement = (
             select(Reminder)
-            .options(selectinload(Reminder.task))
-            .where(Reminder.id == reminder_id)
+            .join(Reminder.task)
+            .options(contains_eager(Reminder.task))
+            .where(
+                Reminder.id == reminder_id,
+                Reminder.claimed_at == claim_token,
+            )
+            .with_for_update()
         )
         reminder = await session.scalar(statement)
-        if reminder is None or reminder.claimed_at is None:
+        if reminder is None:
             return
 
         task = reminder.task
@@ -74,16 +94,18 @@ async def deliver_claimed_reminder(
             await session.commit()
             return
 
-        settings = get_settings()
-        notification = format_notification(
-            reminder=reminder,
-            task=task,
-            now=now,
-            timezone=ZoneInfo(settings.app_timezone),
-            app_url=settings.pwa_app_url,
-        )
         try:
+            settings = get_settings()
+            notification = format_notification(
+                reminder=reminder,
+                task=task,
+                now=now,
+                timezone=ZoneInfo(settings.app_timezone),
+                app_url=settings.pwa_app_url,
+            )
             await sender(notification.text, reply_markup=notification.markup)
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:
             reminder.attempts += 1
             reminder.last_error = str(exc)[:2000]

@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -172,7 +173,7 @@ async def due_reminder(db_session):
 
 
 async def test_claim_due_reminders_filters_and_leases_rows(db_session):
-    from planner.reminders.delivery import claim_due_reminders
+    from planner.reminders.delivery import claim_due_reminders, count_ready_reminders
 
     now = utc(2026, 7, 27, 15, 30)
     tasks = [
@@ -222,9 +223,11 @@ async def test_claim_due_reminders_filters_and_leases_rows(db_session):
     db_session.add_all(reminders)
     await db_session.commit()
 
+    assert await count_ready_reminders(db_session, now) == 2
     claimed = await claim_due_reminders(db_session, now)
 
     assert claimed == [reminders[1].id, reminders[0].id]
+    assert await count_ready_reminders(db_session, now) == 0
     await db_session.refresh(reminders[0])
     await db_session.refresh(reminders[1])
     assert as_utc(reminders[0].claimed_at) == now
@@ -271,7 +274,12 @@ async def test_success_marks_sent_and_clears_claim(db_session, due_reminder, mon
         sent.append((text, reply_markup))
 
     now = utc(2026, 7, 27, 15, 30)
-    await delivery.deliver_claimed_reminder(due_reminder.id, now=now, sender=sender)
+    await delivery.deliver_claimed_reminder(
+        due_reminder.id,
+        claim_token=now,
+        now=now,
+        sender=sender,
+    )
     await db_session.refresh(due_reminder)
     assert len(sent) == 1
     assert sent[0][1] is not None
@@ -325,8 +333,18 @@ async def test_failure_schedules_retry_and_batch_continues(db_session, monkeypat
         if "Первая" in text:
             raise RuntimeError("telegram unavailable")
 
-    await delivery.deliver_claimed_reminder(first.id, now=now, sender=sender)
-    await delivery.deliver_claimed_reminder(second.id, now=now, sender=sender)
+    await delivery.deliver_claimed_reminder(
+        first.id,
+        claim_token=now,
+        now=now,
+        sender=sender,
+    )
+    await delivery.deliver_claimed_reminder(
+        second.id,
+        claim_token=now,
+        now=now,
+        sender=sender,
+    )
     await db_session.refresh(first)
     await db_session.refresh(second)
 
@@ -337,6 +355,97 @@ async def test_failure_schedules_retry_and_batch_continues(db_session, monkeypat
     assert first.claimed_at is None
     assert as_utc(second.sent_at) == now
     assert second.claimed_at is None
+
+
+async def test_malformed_reminder_retries_and_next_reminder_sends(db_session, monkeypatch):
+    from planner.reminders import delivery
+
+    claim_token = utc(2026, 7, 27, 15, 30)
+    owner_tasks = [
+        Task(
+            title=title,
+            due_date=date(2026, 7, 27),
+            due_time=time(18),
+            status="todo",
+        )
+        for title in ("Некорректная", "Корректная")
+    ]
+    db_session.add_all(owner_tasks)
+    await db_session.flush()
+    malformed = Reminder(
+        task_id=owner_tasks[0].id,
+        kind="broken",
+        fire_at=claim_token,
+        claimed_at=claim_token,
+    )
+    valid = Reminder(
+        task_id=owner_tasks[1].id,
+        kind="relative",
+        offset_minutes=30,
+        fire_at=claim_token,
+        claimed_at=claim_token,
+    )
+    db_session.add_all([malformed, valid])
+    await db_session.commit()
+
+    @asynccontextmanager
+    async def same_session():
+        yield db_session
+
+    monkeypatch.setattr(delivery, "session_scope", same_session)
+    sent = []
+
+    async def sender(text, *, reply_markup=None):
+        sent.append(text)
+
+    for reminder in (malformed, valid):
+        await delivery.deliver_claimed_reminder(
+            reminder.id,
+            claim_token=claim_token,
+            now=claim_token,
+            sender=sender,
+        )
+
+    await db_session.refresh(malformed)
+    await db_session.refresh(valid)
+    assert sent == [
+        "⏰ Напоминание\n\n"
+        "Корректная\n"
+        "Срок: сегодня в 18:00\n"
+        "Напомнили за 30 минут"
+    ]
+    assert malformed.sent_at is None
+    assert malformed.attempts == 1
+    assert malformed.last_error == "invalid reminder rule"
+    assert as_utc(malformed.next_attempt_at) == claim_token + timedelta(seconds=30)
+    assert malformed.claimed_at is None
+    assert as_utc(valid.sent_at) == claim_token
+
+
+async def test_delivery_preserves_cancellation(db_session, due_reminder, monkeypatch):
+    from planner.reminders import delivery
+
+    claim_token = utc(2026, 7, 27, 15, 30)
+
+    @asynccontextmanager
+    async def same_session():
+        yield db_session
+
+    monkeypatch.setattr(delivery, "session_scope", same_session)
+
+    async def cancelled_sender(text, *, reply_markup=None):
+        raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        await delivery.deliver_claimed_reminder(
+            due_reminder.id,
+            claim_token=claim_token,
+            now=claim_token,
+            sender=cancelled_sender,
+        )
+    await db_session.refresh(due_reminder)
+    assert due_reminder.attempts == 0
+    assert as_utc(due_reminder.claimed_at) == claim_token
 
 
 async def test_delivery_skips_unclaimed_or_closed_task(db_session, monkeypatch):
@@ -370,7 +479,12 @@ async def test_delivery_skips_unclaimed_or_closed_task(db_session, monkeypatch):
     async def sender(text, *, reply_markup=None):
         pytest.fail("closed task must not be delivered")
 
-    await delivery.deliver_claimed_reminder(reminder.id, now=now, sender=sender)
+    await delivery.deliver_claimed_reminder(
+        reminder.id,
+        claim_token=now,
+        now=now,
+        sender=sender,
+    )
     await db_session.refresh(reminder)
     assert reminder.sent_at is None
     assert reminder.claimed_at is None
@@ -381,6 +495,7 @@ async def test_worker_polls_and_delivers_each_claim(monkeypatch):
 
     delivered = []
     heartbeat = []
+    logged = []
 
     @asynccontextmanager
     async def fake_scope():
@@ -389,8 +504,11 @@ async def test_worker_polls_and_delivers_each_claim(monkeypatch):
     async def fake_claim(session, now):
         return [7, 8]
 
-    async def fake_deliver(reminder_id, *, now, sender):
-        delivered.append((reminder_id, sender))
+    async def fake_count(session, now):
+        return 3
+
+    async def fake_deliver(reminder_id, *, claim_token, now, sender):
+        delivered.append((reminder_id, claim_token, sender))
 
     async def stop_after_one_poll(seconds):
         assert seconds == 15
@@ -398,16 +516,71 @@ async def test_worker_polls_and_delivers_each_claim(monkeypatch):
 
     monkeypatch.setattr(worker, "session_scope", fake_scope)
     monkeypatch.setattr(worker, "claim_due_reminders", fake_claim)
+    monkeypatch.setattr(worker, "count_ready_reminders", fake_count)
     monkeypatch.setattr(worker, "deliver_claimed_reminder", fake_deliver)
     monkeypatch.setattr(worker, "touch_heartbeat", lambda: heartbeat.append(True))
     monkeypatch.setattr(worker.asyncio, "sleep", stop_after_one_poll)
+    monkeypatch.setattr(
+        worker.log,
+        "info",
+        lambda event, **fields: logged.append((event, fields)),
+    )
 
     with pytest.raises(StopAsyncIteration):
         await worker.run_worker()
 
     assert [item[0] for item in delivered] == [7, 8]
-    assert delivered[0][1] is worker.notify_owner
+    assert delivered[0][1] == delivered[1][1]
+    assert delivered[0][2] is worker.notify_owner
     assert heartbeat == [True]
+    assert logged == [
+        ("reminder worker started", {"overdue_ready_count": 3}),
+    ]
+
+
+async def test_worker_isolates_unexpected_delivery_failure(monkeypatch):
+    from planner.reminders import worker
+
+    attempted = []
+    logged = []
+
+    @asynccontextmanager
+    async def fake_scope():
+        yield object()
+
+    async def fake_count(session, now):
+        return 0
+
+    async def fake_claim(session, now):
+        return [7, 8]
+
+    async def fake_deliver(reminder_id, *, claim_token, now, sender):
+        attempted.append(reminder_id)
+        if reminder_id == 7:
+            raise RuntimeError("database connection reset")
+
+    async def stop_after_one_poll(seconds):
+        raise StopAsyncIteration
+
+    monkeypatch.setattr(worker, "session_scope", fake_scope)
+    monkeypatch.setattr(worker, "count_ready_reminders", fake_count)
+    monkeypatch.setattr(worker, "claim_due_reminders", fake_claim)
+    monkeypatch.setattr(worker, "deliver_claimed_reminder", fake_deliver)
+    monkeypatch.setattr(worker, "touch_heartbeat", lambda: None)
+    monkeypatch.setattr(worker.asyncio, "sleep", stop_after_one_poll)
+    monkeypatch.setattr(
+        worker.log,
+        "exception",
+        lambda event, **fields: logged.append((event, fields)),
+    )
+
+    with pytest.raises(StopAsyncIteration):
+        await worker.run_worker()
+
+    assert attempted == [7, 8]
+    assert logged == [
+        ("reminder processing crashed", {"reminder_id": 7}),
+    ]
 
 
 async def test_db_session_scope_is_reusable(db_engine, monkeypatch):
