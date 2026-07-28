@@ -95,7 +95,7 @@ docker exec planner-postgres psql -U planner -d planner -c \
    ) AS legacy_reminder_at_column_present;"
 docker compose -p planner-v2 \
   -f /root/planner-reminders-release-$RELEASE_SHA/planner-v2/docker-compose.prod.yml \
-  run --rm migrate alembic current
+  run --rm planner-migrate alembic current
 ```
 
 `legacy_reminder_at_column_present` должен быть `f`, а `alembic current` —
@@ -119,16 +119,28 @@ docker logs --since 20m planner-reminders
 
 ## Rollback release
 
-Если health/API/Mini App проверка не проходит, поднять предыдущий сохранённый
-release с тем же именем Compose-проекта. Для первого archive-релиза предыдущим
-источником остаётся нетронутый `/root/planner-v2-src/planner-v2`:
+Если health/API/Mini App проверка не проходит после phase B, нельзя сразу
+запускать phase-A release поверх схемы `a3b4c5d6e7f8`: его код ожидает legacy
+колонку. Никогда не использовать грязный `/root/planner-v2-src` как rollback.
+Сначала миграционный образ **текущего чистого release** возвращает схему к
+`f2a3b4c5d6e7`, затем проверяется revision, и только после этого запускается
+предыдущий чистый archive release. Если downgrade не проходит или данные нельзя
+терять, вместо него восстановить backup, созданный перед релизом.
 
 ```bash
-PREVIOUS=/root/planner-v2-src/planner-v2
+CURRENT=/root/planner-reminders-release-$RELEASE_SHA/planner-v2
+PREVIOUS=/root/planner-reminders-release-54f1888/planner-v2
+
+docker compose -p planner-v2 -f "$CURRENT/docker-compose.prod.yml" \
+  run --rm planner-migrate alembic downgrade f2a3b4c5d6e7
+docker compose -p planner-v2 -f "$CURRENT/docker-compose.prod.yml" \
+  run --rm planner-migrate alembic current
+
 docker compose -p planner-v2 -f "$PREVIOUS/docker-compose.prod.yml" up -d --build
 docker compose -p planner-v2 -f "$PREVIOUS/docker-compose.prod.yml" ps
 ```
 
+`alembic current` обязан вывести `f2a3b4c5d6e7` до запуска `$PREVIOUS`.
 Не удалять новую release-директорию до завершения проверки и подтверждённого
 rollback/успеха: она нужна для воспроизводимости и разбора инцидента.
 
