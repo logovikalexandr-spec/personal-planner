@@ -2020,3 +2020,19 @@ body.wl-active .fab { display: none; }
 .hist-badge { font-size: 12px; font-family: var(--font-mono); color: var(--text-muted);
   background: var(--surface-2); border-radius: 11px; padding: 2px 9px; flex: 0 0 auto; }
 .hist-wk { border-top: 1px solid var(--border); }
+
+.app-notice {
+  position: fixed;
+  z-index: 90;
+  left: 50%;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  white-space: nowrap;
+}

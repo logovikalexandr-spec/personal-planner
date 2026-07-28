@@ -9,7 +9,7 @@ const PROJECTS: Project[] = [
 const TASK: TD = {
   id: 28, title: "Тоо", project_id: 13, priority: "high", status: "todo",
   due_date: "2026-06-15", due_time: "08:00:00", end_date: null, end_time: "10:45:00",
-  recurrence: null, reminder_at: null, description: null, parent_task_id: null,
+  recurrence: null, has_reminders: false, description: null, parent_task_id: null,
   progress: 0, pinned: false, tags: [], checkitems: [], reminders: [], subtasks: [],
 } as unknown as TD;
 
@@ -18,7 +18,11 @@ const orig = window.fetch;
 window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(typeof input === "string" ? input : (input as Request).url ?? input);
   if (url.includes("/api/projects")) return json(PROJECTS);
-  if (url.match(/\/api\/tasks\/\d+$/)) return json(TASK);
+  if (url.match(/\/api\/tasks\/\d+$/)) {
+    return (init?.method ?? "GET").toUpperCase() === "PATCH"
+      ? json({ task: TASK, next_task: null })
+      : json(TASK);
+  }
   return orig(input as RequestInfo, init);
 }) as typeof window.fetch;
 

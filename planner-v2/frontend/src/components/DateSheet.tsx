@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { Sheet } from "./Sheet";
 import { getDensity } from "../api";
 import { durationLabel, pickCalendarDay } from "../lib/datetime";
+import { toReminderInputs } from "../lib/reminderPayload";
+import type { ReminderInput } from "../types";
 
 export interface DateValue {
   due_date: string | null;
   due_time: string | null;
   end_date: string | null;
   end_time: string | null;
-  reminder_at: string | null;
+  reminders: ReminderInput[];
   recurrence: string | null;
 }
 
@@ -51,11 +53,11 @@ export function DateSheet({ initial, onApply, onClose }: { initial: DateValue; o
     !!initial.end_date && initial.end_date !== initial.due_date && !initial.due_time && !initial.end_time,
   );
   const [reminderMin, setReminderMin] = useState<number | null>(() => {
-    if (!initial.reminder_at || !initial.due_date) return null;
-    const t = initial.due_time ?? "09:00:00";
-    const due = new Date(`${initial.due_date}T${t.length === 5 ? t + ":00" : t}`);
-    const diff = Math.round((due.getTime() - new Date(initial.reminder_at).getTime()) / 60000);
-    return REMINDERS.some((r) => r.min === diff) ? diff : null;
+    const rule = initial.reminders[0];
+    if (!rule) return null;
+    if (rule.kind === "absolute") return 0;
+    const offset = rule.offset_minutes ?? null;
+    return REMINDERS.some((r) => r.min === offset) ? offset : null;
   });
   const [recurrence, setRecurrence] = useState<string>(initial.recurrence ?? "");
 
@@ -100,19 +102,16 @@ export function DateSheet({ initial, onApply, onClose }: { initial: DateValue; o
   }
 
   function apply() {
-    let reminder_at: string | null = null;
-    if (reminderMin != null && dueDate) {
-      const t = allDay ? "09:00:00" : (dueTime ?? "09:00:00");
-      const dt = new Date(`${dueDate}T${t.length === 5 ? t + ":00" : t}`);
-      dt.setMinutes(dt.getMinutes() - reminderMin);
-      reminder_at = localISO(dt) + `T${`${dt.getHours()}`.padStart(2, "0")}:${`${dt.getMinutes()}`.padStart(2, "0")}:00`;
-    }
     onApply({
       due_date: dueDate,
       due_time: allDay ? null : dueTime,
       end_date: endDate,
       end_time: allDay ? null : endTime,
-      reminder_at,
+      reminders: reminderMin == null || !dueDate
+        ? []
+        : toReminderInputs(allDay
+          ? { allDay: true, atTime: "09:00" }
+          : { allDay: false, offsetMinutes: reminderMin }),
       recurrence: recurrence || null,
     });
     onClose();

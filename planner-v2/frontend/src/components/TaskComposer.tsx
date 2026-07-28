@@ -15,7 +15,7 @@ function dateSummary(v: DateValue): string | null {
   const md = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" }).format(d);
   const t = v.due_time ? ` ${v.due_time.slice(0, 5)}` : "";
   const rep = v.recurrence ? " 🔁" : "";
-  const rem = v.reminder_at ? " ⏰" : "";
+  const rem = v.reminders.length ? " ⏰" : "";
   return `${md}${t}${rep}${rem}`;
 }
 
@@ -44,7 +44,7 @@ export function TaskComposer({
   const [priority, setPriority] = useState<Priority>("none");
   const [date, setDate] = useState<DateValue>({
     due_date: initialDate ?? null, due_time: initialTime ?? null, end_date: null, end_time: initialEnd ?? null,
-    reminder_at: null, recurrence: null,
+    reminders: [], recurrence: null,
   });
   const [tagIds, setTagIds] = useState<number[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
@@ -112,7 +112,7 @@ export function TaskComposer({
         due_time: date.due_time ?? parsed.due_time ?? null,
         end_date: date.end_date,
         end_time: date.end_time,
-        reminder_at: date.reminder_at, recurrence: date.recurrence,
+        reminders: date.reminders, recurrence: date.recurrence,
         description: description.trim() || null,
         tag_ids: mergedTagIds.length ? mergedTagIds : undefined,
       });

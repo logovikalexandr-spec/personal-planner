@@ -11,7 +11,7 @@ import type { Priority, Project } from "../types";
 // значение копится на эту задачу. Отправка создаёт задачу с текстом + выбранным в чипах.
 
 const PROJECT_GREEN = "var(--project-tag)";
-const EMPTY_DATE: DateValue = { due_date: null, due_time: null, end_date: null, end_time: null, reminder_at: null, recurrence: null };
+const EMPTY_DATE: DateValue = { due_date: null, due_time: null, end_date: null, end_time: null, reminders: [], recurrence: null };
 const MONTHS_ABBR = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 
 function dateLabel(iso: string | null): string | null {
@@ -88,7 +88,7 @@ export function QuickAddBar({ onAdd, placeholder = "Новая задача…",
   function submit() {
     if (!text.trim()) return;
     const manual: QuickManual = {
-      date: mDate.due_date || mDate.reminder_at ? mDate : undefined,
+      date: mDate.due_date || mDate.reminders.length ? mDate : undefined,
       priority: mPrio !== "none" ? mPrio : undefined,
       tagIds: mTags.length ? mTags : undefined,
       projectId: mProject ?? undefined,
@@ -114,7 +114,7 @@ export function QuickAddBar({ onAdd, placeholder = "Новая задача…",
     { key: "project", label: projName ?? "проект", ico: <IcoProjects />, on: mProject != null, open: "project" },
     { key: "prio", label: prio !== "none" ? `P${PRIO_NUM[prio as "high" | "medium" | "low"]}` : "приоритет", ico: <IcoFlag />, on: prio !== "none", open: "prio" },
     { key: "tag", label: tagCount ? `#${tagCount}` : "тег", ico: <IcoTag />, on: tagCount > 0, open: "tag" },
-    { key: "rem", label: "напоминание", ico: <IcoBell />, on: !!mDate.reminder_at, open: "date" },
+    { key: "rem", label: "напоминание", ico: <IcoBell />, on: mDate.reminders.length > 0, open: "date" },
   ];
 
   return (

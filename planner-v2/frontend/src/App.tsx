@@ -17,6 +17,7 @@ import type { ParseResult } from "./lib/quickParse";
 import { applyTelegramTheme } from "./telegram";
 import { PickerHarness } from "./harness/PickerHarness";
 import { PullToRefresh } from "./components/PullToRefresh";
+import { taskIdFromSearch } from "./lib/taskDeepLink";
 
 // dev behavior-proof: ?harness=picker рендерит harness вместо App (без сети/tg-auth)
 const HARNESS = typeof location !== "undefined" && location.search.includes("harness=picker");
@@ -55,7 +56,10 @@ function AppMain() {
   const [inboxCount, setInboxCount] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerClosing, setDrawerClosing] = useState(false);
-  const [openTaskId, setOpenTaskId] = useState<number | null>(null); // открытая TaskDetail (Волна 2)
+  const [openTaskId, setOpenTaskId] = useState<number | null>(
+    () => taskIdFromSearch(window.location.search),
+  ); // открытая TaskDetail (Волна 2)
+  const [notice, setNotice] = useState<string | null>(null);
   // тап дня в Календаре («Дни») → перейти на таб «Задачи» с этой датой. nonce = повторный тап той же даты.
   const [gotoDay, setGotoDay] = useState<{ iso: string; n: number } | null>(null);
 
@@ -90,7 +94,7 @@ function AppMain() {
       due_time: d?.due_time ?? p.due_time ?? null,
       end_date: d?.end_date ?? null,
       end_time: d?.end_time ?? null,
-      reminder_at: d?.reminder_at ?? null,
+      reminders: d?.reminders ?? [],
       recurrence: d?.recurrence ?? null,
       priority: manual?.priority ?? p.priority ?? "none",
       project_id,
@@ -126,6 +130,12 @@ function AppMain() {
   useEffect(() => {
     getMe().catch(() => {}); // валидация сессии (имя в шапке шторки убрано)
   }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   // запоминаем текущий таб/вид → pull-to-refresh (reload) остаётся на той же странице
   useEffect(() => { try { sessionStorage.setItem("planner.tab", tab); } catch { /* noop */ } }, [tab]);
@@ -277,10 +287,14 @@ function AppMain() {
             onClose={() => setOpenTaskId(null)}
             onChanged={bump}
             onOpenTask={openTaskById}
+            onUnavailable={() => {
+              setOpenTaskId(null);
+              setNotice("Задача больше недоступна");
+            }}
           />
         </div>
       )}
+      {notice && <div className="app-notice" role="status">{notice}</div>}
     </div>
   );
 }
-

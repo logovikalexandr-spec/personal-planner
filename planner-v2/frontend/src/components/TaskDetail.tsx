@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  addAttachment, attachmentSrc, createTask, deleteTask, getProjects, getTaskDetail,
-  patchTask, putReminders,
+  addAttachment, ApiError, attachmentSrc, createTask, deleteTask, getProjects, getTaskDetail,
+  patchTask,
 } from "../api";
 import { tg } from "../telegram";
 import { confirmDialog } from "../lib/confirm";
@@ -86,8 +86,14 @@ function resolveColor(projectId: number | null, byId: Map<number, Project>): str
 }
 
 export function TaskDetail({
-  taskId, onClose, onChanged, onOpenTask,
-}: { taskId: number; onClose: () => void; onChanged: () => void; onOpenTask?: (id: number) => void }) {
+  taskId, onClose, onChanged, onOpenTask, onUnavailable,
+}: {
+  taskId: number;
+  onClose: () => void;
+  onChanged: () => void;
+  onOpenTask?: (id: number) => void;
+  onUnavailable?: () => void;
+}) {
   const [task, setTask] = useState<TaskDetailT | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
   const [byId, setById] = useState<Map<number, Project>>(new Map());
@@ -111,7 +117,12 @@ export function TaskDetail({
       setNotesDraft(t.description ?? "");
       setById(new Map(ps.map((p) => [p.id, p])));
       setStatus("ready");
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        onUnavailable?.();
+        onClose();
+        return;
+      }
       setStatus("error");
     }
   }
@@ -201,16 +212,12 @@ export function TaskDetail({
   }
   async function applyDate(v: DateDurationValue) {
     if (!task) return;
-    patchLocal({
+    const result = await patchTask(task.id, {
       due_date: v.due_date, due_time: v.due_time, end_time: v.end_time,
       recurrence_json: v.recurrence_json,
+      reminders: v.reminders,
     });
-    await patchTask(task.id, {
-      due_date: v.due_date, due_time: v.due_time, end_time: v.end_time,
-      recurrence_json: v.recurrence_json,
-    });
-    const saved = await putReminders(task.id, v.reminders);
-    patchLocal({ reminders: saved });
+    setTask(result.task);
     onChanged();
   }
 

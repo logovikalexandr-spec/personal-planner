@@ -45,7 +45,7 @@ const DAY_TASKS: Task[] = [
   { id: 5, title: "Встреча (отменена)", status: "wont_do", priority: "low", project_id: 1, due_date: TODAY, due_time: "13:00:00", end_time: "14:00:00" } as Task,
 ];
 const OVERDUE: Task[] = [
-  { id: 90, title: "Просроченный отчёт", status: "todo", priority: "high", project_id: 3, due_date: "2026-06-01", due_time: null, end_date: null, end_time: null, days_late: 9 } as Task,
+  { id: 90, title: "Просроченный отчёт", status: "todo", priority: "high", project_id: 3, due_date: "2026-06-01", due_time: null, end_date: null, end_time: null, has_reminders: false, days_late: 9 } as Task,
 ];
 const HEAT: Record<string, "g" | "y" | "r"> = {
   [TODAY]: "g", "2026-06-04": "r", "2026-06-09": "y", "2026-06-11": "g", "2026-06-12": "r", "2026-06-18": "r",
@@ -122,6 +122,24 @@ window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
         { id: 602, title: "Взять справку у врача", status: "todo", priority: "low", project_id: base.project_id, due_date: null, due_time: null },
       ],
       tags: [],
+    });
+  }
+  if (detailMatch && m === "PATCH") {
+    const id = Number(detailMatch[1]);
+    const base = [...DAY_TASKS, ...OVERDUE].find((t) => t.id === id) ?? DAY_TASKS[0];
+    const patch = JSON.parse(String(init?.body ?? "{}"));
+    const reminders = Array.isArray(patch.reminders) ? patch.reminders : [];
+    return json({
+      task: {
+        ...base,
+        ...patch,
+        has_reminders: reminders.length > 0,
+        checkitems: [],
+        reminders,
+        subtasks: [],
+        tags: [],
+      },
+      next_task: null,
     });
   }
   if (url.includes("/api/tasks")) {

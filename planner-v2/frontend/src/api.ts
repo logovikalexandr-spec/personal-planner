@@ -12,7 +12,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { "Content-Type": "application/json", ...authHeaders(), ...(init?.headers ?? {}) },
   });
-  if (!r.ok) throw new Error(`${path} -> ${r.status}`);
+  if (!r.ok) throw new ApiError(r.status, path);
   return r.json() as Promise<T>;
 }
 
@@ -21,7 +21,13 @@ async function reqVoid(path: string, init?: RequestInit): Promise<void> {
     ...init,
     headers: { "Content-Type": "application/json", ...authHeaders(), ...(init?.headers ?? {}) },
   });
-  if (!r.ok) throw new Error(`${path} -> ${r.status}`);
+  if (!r.ok) throw new ApiError(r.status, path);
+}
+
+export class ApiError extends Error {
+  constructor(public readonly status: number, path: string) {
+    super(`${path} -> ${status}`);
+  }
 }
 
 export type ProjectInput = { parent_id?: number | null; color?: string | null; icon?: string | null };
@@ -75,7 +81,7 @@ export interface TaskInput {
   end_date?: string | null;
   end_time?: string | null;
   description?: string | null;
-  reminder_at?: string | null;
+  reminders?: ReminderInput[];
   recurrence?: string | null;
   parent_task_id?: number | null;
   tag_ids?: number[];
@@ -88,8 +94,12 @@ export const createTask = (title: string, opts: TaskInput = {}) =>
 export type TaskPatchInput = Partial<
   { status: string; title: string; pinned: boolean; progress: number; recurrence_json: RecurrenceJson | null } & TaskInput
 >;
+export type TaskPatchResult = {
+  task: TaskDetail;
+  next_task?: TaskDetail | null;
+};
 export const patchTask = (id: number, patch: TaskPatchInput) =>
-  req<Task>(`/api/tasks/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+  req<TaskPatchResult>(`/api/tasks/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
 
 // Волна 2 §2: GET /tasks/{id} → TaskDetail (checkitems + reminders + subtasks + progress).
 export const getTaskDetail = (id: number) => req<TaskDetail>(`/api/tasks/${id}`);

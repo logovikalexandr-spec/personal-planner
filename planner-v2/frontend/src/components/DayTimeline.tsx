@@ -604,7 +604,7 @@ export const DayTimeline = memo(function DayTimeline({
                     </span>
                   ) : null}
                   {t.recurrence ? <IcoRepeatMicro /> : null}
-                  {t.reminder_at ? <IcoBellMicro /> : null}
+                  {t.has_reminders ? <IcoBellMicro /> : null}
                   {shouldShowImpact(t) ? <span className="imp">{t.impact}%</span> : null}
                 </div>
               </div>

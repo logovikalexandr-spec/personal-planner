@@ -75,7 +75,7 @@ export function Tasks({ reloadKey, onOpenTask }: { reloadKey: number; onOpenTask
 
       {picker === "date" && (
         <DateSheet
-          initial={{ due_date: null, due_time: null, end_date: null, end_time: null, reminder_at: null, recurrence: null }}
+          initial={{ due_date: null, due_time: null, end_date: null, end_time: null, reminders: [], recurrence: null }}
           onApply={applyDate}
           onClose={() => setPicker(null)}
         />
