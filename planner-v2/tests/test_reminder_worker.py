@@ -583,6 +583,48 @@ async def test_worker_isolates_unexpected_delivery_failure(monkeypatch):
     ]
 
 
+async def async_true():
+    return True
+
+
+async def async_false():
+    return False
+
+
+async def test_healthcheck_rejects_missing_heartbeat(tmp_path, monkeypatch):
+    from planner.reminders import worker
+
+    monkeypatch.setattr(worker, "HEARTBEAT_PATH", tmp_path / "heartbeat")
+    monkeypatch.setattr(worker, "database_is_ready", async_true)
+
+    assert await worker.healthcheck(now=utc(2026, 7, 27, 10)) == 1
+
+
+async def test_healthcheck_rejects_stale_heartbeat(tmp_path, monkeypatch):
+    from planner.reminders import worker
+
+    path = tmp_path / "heartbeat"
+    path.write_text("2026-07-27T10:00:00+00:00")
+    monkeypatch.setattr(worker, "HEARTBEAT_PATH", path)
+    monkeypatch.setattr(worker, "database_is_ready", async_true)
+
+    assert await worker.healthcheck(now=utc(2026, 7, 27, 10, 2)) == 1
+
+
+async def test_healthcheck_requires_fresh_heartbeat_and_database(tmp_path, monkeypatch):
+    from planner.reminders import worker
+
+    path = tmp_path / "heartbeat"
+    path.write_text("2026-07-27T10:00:00+00:00")
+    monkeypatch.setattr(worker, "HEARTBEAT_PATH", path)
+    monkeypatch.setattr(worker, "database_is_ready", async_true)
+
+    assert await worker.healthcheck(now=utc(2026, 7, 27, 10, 0, 30)) == 0
+
+    monkeypatch.setattr(worker, "database_is_ready", async_false)
+    assert await worker.healthcheck(now=utc(2026, 7, 27, 10, 0, 30)) == 1
+
+
 async def test_db_session_scope_is_reusable(db_engine, monkeypatch):
     from planner.db import session as db
 

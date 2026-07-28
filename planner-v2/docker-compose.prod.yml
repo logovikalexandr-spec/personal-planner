@@ -63,6 +63,26 @@ services:
       planner-api: { condition: service_started }
     networks: [planner_net]
 
+  planner-reminders:
+    image: planner-app:latest
+    container_name: planner-reminders
+    restart: unless-stopped
+    command: ["python", "-m", "planner.reminders.worker"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://planner:${POSTGRES_PASSWORD:-planner}@planner-postgres:5432/planner
+      APP_TIMEZONE: Europe/Prague
+      REMINDER_HEARTBEAT_PATH: /tmp/planner-reminders-heartbeat
+    depends_on:
+      planner-migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-m", "planner.reminders.worker", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    networks: [planner_net]
+
   # На VPS ledger уже держит 80/443. По умолчанию этот caddy НЕ стартует.
   # Запускать только если planner деплоится изолированно (без общего caddy):
   #   docker compose -f docker-compose.prod.yml --profile standalone-caddy up -d
