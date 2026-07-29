@@ -2,6 +2,14 @@
 
 > Где остановились. Апдейтить на `/wrapup`.
 
+## ✅ 2026-07-29: Telegram-напоминания Planner работают в production
+
+Настройка «напомнить за N минут/часов/дней» теперь создаёт каноническое правило и доставляет push через отдельный PostgreSQL-worker `planner-reminders`. Есть обычный, перенесённый и overdue-формат, кнопка «Открыть задачу», retry/backoff, lease/ownership от дублей, heartbeat/healthcheck и перенос правил в повторяющиеся задачи. Production release `d246a07`, Alembic `a3b4c5d6e7f8`; `reminder.fire_at NOT NULL`, legacy `task.reminder_at` удалён. Worker healthy, API/app 200, `planner-bot` без конфликтов, архивный `pp-bot` = `no exited`. Backup: `/root/backups/planner-before-reminders-20260728-110254.dump`. Proof-задачи 245–248 удалены вместе с reminder-строками. Лог: `контекст/сессии/2026-07-29-telegram-reminders.md`.
+
+## ✅ 2026-07-27: прод Planner восстановлен после оплаты VPS
+
+Корень недоступности: Hetzner остановил VPS из-за просроченного счёта. После оплаты сервер вернулся в сеть. Поднят `planner-v2` compose; API, bot, PostgreSQL и Redis running; `ledger-caddy` подключён к сети. При загрузке также автоматически стартовал архивный `pp-bot` с тем же Telegram-токеном и вызвал `TelegramConflictError`; `pp-bot` остановлен, restart policy=`no`, активный `planner-bot` перезапущен и стабилен. Внешние `/api/health` и `/app/` отвечают HTTP 200. Лог: `контекст/сессии/2026-07-27-planner-недоступен.md`.
+
 ## ✅ 2026-06-28: iOS-полоса РЕШЕНА (22 деплоя) + Календарь/Гант полировка — ЗАДЕПЛОЕНО
 **Прод:** бандл `index-DcR9qjNT.js`, health 200. Дерево чистое (коммит `a0676bb`). Лог: `контекст/сессии/2026-06-28.md`.
 - **🏆 Чёрная полоса снизу / футер-всплытие (iOS PWA) — РЕШЕНО.** Истинный корень СТРУКТУРНЫЙ: `black-translucent` статус-бар + `height:100%`/`100dvh` = база 812 vs экран 874 → 62px полоса. Фикс: всё на `100vh`. Футер трени убран из fixed → элемент в конце скролла. Через gsd-debug. Разбор → harness `[[planner-workout-footer-keyboard-bug]]` (РЕШЁН) + `[[feedback-debug-approach]]` (метод).
