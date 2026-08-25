@@ -35,6 +35,9 @@
 - `planner-v2/docs/superpowers/specs/2026-08-25-planner-web-push-design.md`
 - `planner-v2/docs/superpowers/specs/2026-08-25-planner-free-widget-companion-design.md`
 - Commit: `fdb1314 docs: design Planner push notifications and free widget`
+- `planner-v2/docs/superpowers/plans/2026-08-25-planner-web-push.md`
+- `planner-v2/docs/superpowers/plans/2026-08-25-planner-free-widget-companion.md`
+- Commit: `7522634 docs: plan Planner push and free widget rollout`
 
 Визуальный companion использовался для выбора концепции и размера виджета.
 Владелец выбрал «Прогресс дня» и маленький размер. Сервер companion после
@@ -47,6 +50,8 @@
 - Frontend baseline аудита: 127 tests passed.
 - Design-token lint baseline: PASS.
 - Спецификации проверены на placeholders, противоречия и whitespace.
+- Оба implementation-плана сверены со спецификациями, проверены на placeholders,
+  согласованность API/types, whitespace и безопасные stop/rollback gates.
 - Код и production не менялись.
 
 ## Риск перед реализацией
@@ -59,24 +64,27 @@ hotfix. Перед созданием implementation-ветки нужно сн�
 ## Прогресс инициативы
 
 - Продуктовый и архитектурный дизайн: 100%.
+- Исполнимое планирование: 100%.
 - Реализация: 0%.
-- Общий прогресс инициативы «Planner notifications + widget»: **20% из 100%**.
+- Общий прогресс инициативы «Planner notifications + widget»: **30% из 100%**.
 
 ## Следующий гейт
 
-1. Владелец просматривает две письменные спецификации и отвечает изменениями или
-   явным утверждением.
-2. После утверждения AI применяет writing-plans и создаёт два исполнимых плана:
-   Web Push и WidgetKit feasibility/integration.
-3. P0 реализации — канонический production baseline, затем Web Push.
-4. WidgetKit spike начинается отдельно и не блокирует уведомления.
+1. Владелец выбирает режим исполнения: subagent-driven или inline.
+2. P0 реализации — канонический production baseline и rollback-tag; при
+   неясном происхождении hotfix работа останавливается до подтверждения.
+3. После baseline реализуется Web Push за выключенным feature flag.
+4. WidgetKit начинается с fixture-only spike и не касается Planner API до
+   доказанного результата Personal Team на реальном iPhone.
 
 ## Роли следующей сессии
 
-- **AI:** планирование, фиксация baseline, реализация и автоматические проверки.
-- **Александр:** финальный review спецификаций; разрешение уведомлений и проверка
-  на реальном iPhone; позднее — подключение iPhone к Xcode и проверка Personal
-  Team/WidgetKit.
+- **AI:** безопасная фиксация baseline, TDD-реализация, автоматические проверки,
+  dark deploy и подготовка real-device чеклистов.
+- **Александр:** подтверждение staged baseline при любом сомнении; одно явное
+  разрешение уведомлений и canary на iPhone; подключение iPhone к Xcode для
+  бесплатного WidgetKit spike.
 
-Задачи в personal-planner tracker пока не создавались: сначала требуется явное
-утверждение письменных спецификаций и следующего плана.
+Задачи в personal-planner tracker пока не создавались: письменные спецификации
+и планы утверждены, но сначала владелец выбирает режим исполнения; после этого
+трек формируется по приоритетам P0/P1.
