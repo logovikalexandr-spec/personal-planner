@@ -1,5 +1,6 @@
 import { authHeaders, getToken } from "./lib/auth";
 import { clientToday } from "./lib/clientDate";
+import { taskStatusOutbox } from "./lib/taskStatusOutbox";
 import { tg } from "./telegram";
 import type {
   AiNote, Attachment, CheckItem, Counts, HabitInput, HabitOut, InboxItem, MetricInput, MetricOut,
@@ -60,14 +61,16 @@ export const getTasks = (scope = "all", projectId?: number, includeChildren = fa
     `/api/tasks?scope=${scope}&today=${clientToday()}` +
       (projectId ? `&project_id=${projectId}` : "") +
       (includeChildren ? `&include_children=true` : ""),
-  );
-export const getDayTasks = (date: string) => req<Task[]>(`/api/tasks?on_date=${date}`);
+  ).then((tasks) => taskStatusOutbox.overlay(tasks));
+export const getDayTasks = (date: string) =>
+  req<Task[]>(`/api/tasks?on_date=${date}`).then((tasks) => taskStatusOutbox.overlay(tasks));
 // T1·B датапикер: тепло-нагрузка дней окна {iso: 'g'|'y'|'r'} (heat B2).
 export const getDensity = (from: string, to: string) =>
   req<Record<string, "g" | "y" | "r">>(`/api/tasks/density?from=${from}&to=${to}`);
 // Форк B (календарь): задачи в окне дат [from,to] включительно (с done, без archived).
 export const getTasksRange = (from: string, to: string) =>
-  req<Task[]>(`/api/tasks?from=${from}&to=${to}`);
+  req<Task[]>(`/api/tasks?from=${from}&to=${to}`)
+    .then((tasks) => taskStatusOutbox.overlay(tasks));
 // Форк B: вехи (Stage.is_milestone) в окне по всем проектам — флажки календаря.
 export const getMilestones = (from: string, to: string) =>
   req<Milestone[]>(`/api/milestones?from=${from}&to=${to}`);
@@ -98,18 +101,41 @@ export type TaskPatchResult = {
   task: TaskDetail;
   next_task?: TaskDetail | null;
 };
-export const patchTask = (id: number, patch: TaskPatchInput) =>
-  req<TaskPatchResult>(`/api/tasks/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+const patchTaskStatusRaw = (id: number, status: string) =>
+  req<TaskPatchResult>(`/api/tasks/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+    keepalive: true,
+  });
+
+export const patchTask = (id: number, patch: TaskPatchInput) => {
+  const keys = Object.keys(patch);
+  if (keys.length === 1 && keys[0] === "status" && typeof patch.status === "string") {
+    return taskStatusOutbox.send(id, patch.status, patchTaskStatusRaw);
+  }
+  return req<TaskPatchResult>(`/api/tasks/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+};
+
+export const flushPendingTaskStatuses = () =>
+  taskStatusOutbox.flush((id, status) => patchTaskStatusRaw(id, status));
 
 // Волна 2 §2: GET /tasks/{id} → TaskDetail (checkitems + reminders + subtasks + progress).
 export const getTaskDetail = (id: number) => req<TaskDetail>(`/api/tasks/${id}`);
 
 // Волна 2 §2: при status:'done' + recurrence_json сервис генерирует следующий экземпляр → {task, next_task?}.
 export const completeTask = (id: number) =>
-  req<{ task: Task; next_task?: Task | null }>(`/api/tasks/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify({ status: "done" }),
-  });
+  taskStatusOutbox.send(
+    id,
+    "done",
+    (taskId, status) => req<{ task: Task; next_task?: Task | null }>(`/api/tasks/${taskId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+      keepalive: true,
+    }),
+  );
 
 export const deleteTask = (id: number) => reqVoid(`/api/tasks/${id}`, { method: "DELETE" });
 

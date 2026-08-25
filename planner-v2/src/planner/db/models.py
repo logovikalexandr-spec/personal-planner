@@ -100,6 +100,9 @@ class Task(Base):
     progress: Mapped[int] = mapped_column(Integer, default=0)
     pinned: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[str] = mapped_column(String(10), default="manual")
+    # Immutable provenance: this task entered through Inbox. Active Inbox
+    # membership is derived from inbox_origin + due_date, not from project_id.
+    inbox_origin: Mapped[bool] = mapped_column(Boolean, default=False)
     order_index: Mapped[int] = mapped_column(Integer, default=0)
     parent_task_id: Mapped[int | None] = mapped_column(ForeignKey("task.id"), default=None)
     stage_id: Mapped[int | None] = mapped_column(

@@ -10,6 +10,12 @@ import { createPayload } from "../lib/timelineLayout";
 import { groupByProject } from "../lib/groupByProject";
 import { cmpTaskGrouped, projectRankMap } from "../lib/taskSort";
 import { useBottomAnchor } from "../lib/viewportAnchor";
+import {
+  beginHeaderScrollGesture,
+  finishHeaderScrollGesture,
+  INITIAL_HEADER_SCROLL_STATE,
+  reduceHeaderScroll,
+} from "../lib/collapsibleHeader";
 import { tg } from "../telegram";
 import type { ParseResult } from "../lib/quickParse";
 import type { Project, Task } from "../types";
@@ -68,6 +74,89 @@ export function Today({
   const [showOverdue, setShowOverdue] = useState(false); // «Просрочено» под шторкой (свёрнуто по умолчанию)
   const [alldayExpanded, setAlldayExpanded] = useState(false); // A1: 2 чипа + «+N ещё»
   const firstRef = useRef(true); // скелетон/ошибку показываем только на первой загрузке, рефетчи — без мигания
+  const headerRef = useRef<HTMLDivElement>(null);
+  const headerScrollRef = useRef(INITIAL_HEADER_SCROLL_STATE);
+  const [headerCollapsed, setHeaderCollapsed] = useState(false);
+
+  const resetHeader = useCallback(() => {
+    headerScrollRef.current = INITIAL_HEADER_SCROLL_STATE;
+    setHeaderCollapsed(false);
+  }, []);
+
+  const handleHeaderScroll = useCallback((offset: number, delta: number) => {
+    const next = reduceHeaderScroll(headerScrollRef.current, delta, offset);
+    headerScrollRef.current = next;
+    setHeaderCollapsed(next.collapsed);
+  }, []);
+
+  const beginHeaderGesture = useCallback(() => {
+    headerScrollRef.current = beginHeaderScrollGesture(headerScrollRef.current);
+  }, []);
+
+  const finishHeaderGesture = useCallback(() => {
+    const next = finishHeaderScrollGesture(headerScrollRef.current);
+    headerScrollRef.current = next;
+    setHeaderCollapsed(next.collapsed);
+  }, []);
+
+  useEffect(() => {
+    resetHeader();
+  }, [hidden, resetHeader, selectedISO, view]);
+
+  // Резерв для iOS-сценария, где двигается document, а не внутренний GPU-offset.
+  // Основной источник направления ниже — DayTimeline.onUserScroll.
+  useEffect(() => {
+    if (hidden || view !== "timeline") return;
+    let lastY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+    let touchActive = false;
+    let touchMoved = false;
+    let touchStartY = 0;
+    let lastTouchAt = Number.NEGATIVE_INFINITY;
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) {
+        touchActive = false;
+        touchMoved = false;
+        return;
+      }
+      touchActive = true;
+      touchMoved = false;
+      touchStartY = event.touches[0].clientY;
+      beginHeaderGesture();
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      if (!touchActive || event.touches.length !== 1) return;
+      if (Math.abs(event.touches[0].clientY - touchStartY) > 4) touchMoved = true;
+      lastTouchAt = performance.now();
+    };
+    const onTouchEnd = () => {
+      touchActive = false;
+      if (touchMoved) lastTouchAt = performance.now();
+      finishHeaderGesture();
+    };
+    const onScroll = () => {
+      // scrollIntoView/focus/браузерная автопрокрутка не должны менять состояние шапки.
+      // После отпускания оставляем короткое окно только для нативной инерции iOS.
+      const duringGesture = touchActive && touchMoved;
+      const duringMomentum = touchMoved && performance.now() - lastTouchAt < 800;
+      if (!duringGesture && !duringMomentum) return;
+      const y = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+      handleHeaderScroll(y, y - lastY);
+      lastY = y;
+    };
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [beginHeaderGesture, finishHeaderGesture, handleHeaderScroll, hidden, view]);
 
   const load = useCallback(async () => {
     if (firstRef.current) setState("loading");
@@ -286,11 +375,16 @@ export function Today({
   if (view === "timeline") {
     return (
       <div className="screen today">
-        <div className="today-head">
+        <div
+          ref={headerRef}
+          className={`today-head ${headerCollapsed ? "is-collapsed" : ""}`}
+        >
           <div className="screen-hero today-pad">
-            <div className="t1-hero-top">
-              <button className="t1-burger" data-testid="btn-burger" onClick={onOpenDrawer} aria-label="Проекты"><IcoMenu /></button>
-              <h1>Задачи</h1>
+            <div className="today-head-primary" aria-hidden={headerCollapsed}>
+              <div className="t1-hero-top">
+                <button className="t1-burger" data-testid="btn-burger" onClick={onOpenDrawer} aria-label="Проекты"><IcoMenu /></button>
+                <h1>Задачи</h1>
+              </div>
             </div>
             <div className="t1-daterow">
               <button className="t1-datebtn" data-testid="btn-date" onClick={() => setPickerOpen(true)}>
@@ -309,43 +403,55 @@ export function Today({
               )}
             </div>
             {tasks.length > 0 && (
-              <div className="today-summary" data-testid="text-summary">{tasks.length} задач · {closed.length} закрыто</div>
+              <div
+                className="today-summary"
+                data-testid="text-summary"
+                aria-hidden={headerCollapsed}
+              >
+                {tasks.length} задач · {closed.length} закрыто
+              </div>
             )}
           </div>
           {allday.length > 0 && (
-            <div className="cal-allday today-pad" data-testid="allday">
-              <div className="cal-allday-label">
-                <span>весь<br />день</span>
-                {allday.length > 2 && (
-                  <button
-                    className="cal-allday-toggle"
-                    data-testid="btn-allday-toggle"
-                    onClick={() => setAlldayExpanded((v) => !v)}
-                    aria-label={alldayExpanded ? "свернуть" : "развернуть"}
-                  >
-                    <span className={`chev ${alldayExpanded ? "up" : ""}`}><IcoChevronDown /></span>
-                    {!alldayExpanded && <span className="n">{allday.length - 2}</span>}
-                  </button>
-                )}
-              </div>
-              <div className="cal-allday-chips">
-                {(alldayExpanded ? allday : allday.slice(0, 2)).map((t) => {
-                  const c = resolveColor(t.project_id, byId);
-                  return (
+            <div
+              className="today-head-allday"
+              data-testid="allday"
+              aria-hidden={headerCollapsed}
+            >
+              <div className="cal-allday today-pad">
+                <div className="cal-allday-label">
+                  <span>весь<br />день</span>
+                  {allday.length > 2 && (
                     <button
-                      key={t.id}
-                      className="cal-chip"
-                      style={{
-                        background: c ? `${c}22` : "var(--surface)",
-                        color: c ?? "var(--text)",
-                        borderLeftColor: priorityColor(t.priority) ?? "transparent",
-                      }}
-                      onClick={() => onOpenTask?.(t)}
+                      className="cal-allday-toggle"
+                      data-testid="btn-allday-toggle"
+                      onClick={() => setAlldayExpanded((v) => !v)}
+                      aria-label={alldayExpanded ? "свернуть" : "развернуть"}
                     >
-                      {t.title}
+                      <span className={`chev ${alldayExpanded ? "up" : ""}`}><IcoChevronDown /></span>
+                      {!alldayExpanded && <span className="n">{allday.length - 2}</span>}
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+                <div className="cal-allday-chips">
+                  {(alldayExpanded ? allday : allday.slice(0, 2)).map((t) => {
+                    const c = resolveColor(t.project_id, byId);
+                    return (
+                      <button
+                        key={t.id}
+                        className="cal-chip"
+                        style={{
+                          background: c ? `${c}22` : "var(--surface)",
+                          color: c ?? "var(--text)",
+                          borderLeftColor: priorityColor(t.priority) ?? "transparent",
+                        }}
+                        onClick={() => onOpenTask?.(t)}
+                      >
+                        {t.title}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}
@@ -374,6 +480,8 @@ export function Today({
               onOpen={onOpenTask}
               onResize={resize}
               nowAnchorId="today-now"
+              onUserScroll={handleHeaderScroll}
+              layoutAnchorRef={headerRef}
             />
           )}
         {draft?.state === "editing" && (

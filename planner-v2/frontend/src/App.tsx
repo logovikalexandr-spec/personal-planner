@@ -11,7 +11,15 @@ import { Calendar } from "./screens/Calendar";
 import { Goals } from "./screens/Goals";
 import { useBottomAnchor } from "./lib/viewportAnchor";
 import { Tracking } from "./screens/Tracking";
-import { createTag, createTask, getCounts, getMe, getProjects, getTags } from "./api";
+import {
+  createTag,
+  createTask,
+  flushPendingTaskStatuses,
+  getCounts,
+  getMe,
+  getProjects,
+  getTags,
+} from "./api";
 import type { ActiveList, Task } from "./types";
 import type { ParseResult } from "./lib/quickParse";
 import { applyTelegramTheme } from "./telegram";
@@ -129,6 +137,12 @@ function AppMain() {
 
   useEffect(() => {
     getMe().catch(() => {}); // валидация сессии (имя в шапке шторки убрано)
+  }, []);
+
+  useEffect(() => {
+    flushPendingTaskStatuses().then((flushed) => {
+      if (flushed > 0) bump();
+    });
   }, []);
 
   useEffect(() => {

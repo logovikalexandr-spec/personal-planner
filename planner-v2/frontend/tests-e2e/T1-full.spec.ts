@@ -15,10 +15,45 @@ async function longPressEmpty(page: import("@playwright/test").Page) {
   if (!anchor) throw new Error("нет геометрии task-1");
   const x = anchor.x + 40;
   const y = anchor.y + 96; // ~+1.7ч ниже блока 09:00 → пустой час
-  await page.mouse.move(x, y);
-  await page.mouse.down();
+  const grid = page.getByTestId("cal-grid");
+  await grid.dispatchEvent("pointerdown", {
+    pointerId: 1,
+    pointerType: "touch",
+    isPrimary: true,
+    buttons: 1,
+    clientX: x,
+    clientY: y,
+  });
   await page.waitForTimeout(300); // > LONGPRESS_MS (220ms)
-  await page.mouse.up();
+  await grid.dispatchEvent("pointerup", {
+    pointerId: 1,
+    pointerType: "touch",
+    isPrimary: true,
+    buttons: 0,
+    clientX: x,
+    clientY: y,
+  });
+}
+
+async function swipeTimeline(
+  page: import("@playwright/test").Page,
+  fromY: number,
+  toY: number,
+) {
+  await page.getByTestId("cal-grid").evaluate((grid, points) => {
+    const dispatch = (type: string, clientY?: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "touches", {
+        value: clientY == null
+          ? []
+          : [{ identifier: 1, target: grid, clientX: 180, clientY }],
+      });
+      grid.dispatchEvent(event);
+    };
+    dispatch("touchstart", points.fromY);
+    dispatch("touchmove", points.toY);
+    dispatch("touchend");
+  }, { fromY, toY });
 }
 
 // ── ХРОМ + ПОВЕДЕНИЕ (детерминированно, оба браузера) ──
@@ -58,7 +93,7 @@ test("T1·B — тап дня применяет сразу (пикер закр
   await page.getByTestId("btn-date").click();
   await page.getByTestId("datepicker").getByText("4", { exact: true }).click();
   await expect(page.getByTestId("datepicker")).toHaveCount(0);      // применил → закрылся
-  await expect(page.getByTestId("btn-date")).toContainText("4 июня"); // чип = новый день (DOM lower-case, capitalize визуальный)
+  await expect(page.getByTestId("btn-date")).toContainText("4");    // чип = новый день (месяц зависит от текущей даты)
 });
 
 test("A3 — на сегодня показан jump «Сейчас»", async ({ page }) => {
@@ -75,13 +110,39 @@ test("A5 — all-day: 2 чипа + «+N ещё», разворот показы�
   await page.goto(FULL);
   const chips = page.locator(".cal-allday-chips .cal-chip:not(.cal-chip-more)");
   await expect(chips).toHaveCount(2);
-  await expect(page.getByTestId("btn-allday-expand")).toBeVisible();
-  await page.getByTestId("btn-allday-expand").click();
+  await expect(page.getByTestId("btn-allday-toggle")).toBeVisible();
+  await page.getByTestId("btn-allday-toggle").click();
   await expect(chips).toHaveCount(3);
-  await expect(page.getByTestId("btn-allday-expand")).toHaveCount(0);
+  await expect(page.getByTestId("btn-allday-toggle")).toHaveAttribute("aria-label", "свернуть");
+});
+
+test("скролл таймлайна сжимает шапку сразу и раскрывает после двух свайпов", async ({ page }) => {
+  await page.goto(FULL);
+  const header = page.locator(".today-head");
+  const expandedHeight = (await header.boundingBox())?.height ?? 0;
+
+  await swipeTimeline(page, 620, 580);
+  await expect(header).toHaveClass(/is-collapsed/);
+  await expect(page.getByRole("heading", { name: "Задачи" })).toBeHidden();
+  await expect(page.getByTestId("btn-date")).toBeVisible();
+  await expect(page.getByTestId("text-summary")).toBeHidden();
+  await expect(page.getByTestId("allday")).toBeHidden();
+  await expect.poll(async () => (await header.boundingBox())?.height ?? 0)
+    .toBeLessThan(expandedHeight);
+
+  await swipeTimeline(page, 580, 620);
+  await expect(header).toHaveClass(/is-collapsed/);
+  await expect(page.getByRole("heading", { name: "Задачи" })).toBeHidden();
+
+  await swipeTimeline(page, 580, 620);
+  await expect(header).not.toHaveClass(/is-collapsed/);
+  await expect(page.getByRole("heading", { name: "Задачи" })).toBeVisible();
+  await expect(page.getByTestId("text-summary")).toBeVisible();
+  await expect(page.getByTestId("allday")).toBeVisible();
 });
 
 test("draft — удержание пустого часа открывает инлайн-черновик", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-07-30T08:30:00") });
   await page.goto(FULL);
   await longPressEmpty(page);
   await expect(page.locator(".cal-draft-input")).toBeVisible();
@@ -120,6 +181,7 @@ test("подсказки «свайп — другой день» нет (фич
 // ── PERSIST после refresh (stateful-мок: создание выживает reload) ──
 
 test("persist — созданная задача переживает обновление страницы", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-07-30T08:30:00") });
   await page.goto(`${FULL}?persist=1`);
   await page.evaluate(() => localStorage.removeItem("preview-t1-store"));
   await page.reload();
@@ -138,6 +200,7 @@ test.describe("drag таймблока", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "native-pointer drag: chromium");
 
   test("перенос блока вниз на 1ч меняет время (snap-15)", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-07-30T08:30:00") });
     await page.goto(FULL);
     const block = page.getByTestId("task-1");
     await expect(block).toContainText("09:00–10:00");
@@ -147,7 +210,7 @@ test.describe("drag таймблока", () => {
     await page.mouse.move(cx, cy);
     await page.mouse.down();
     await page.waitForTimeout(300);                  // long-press «поднять» (220ms)
-    await page.mouse.move(cx, cy + 56, { steps: 10 }); // +56px = +1ч (HOUR_H)
+    await page.mouse.move(cx, cy + 96, { steps: 10 }); // +96px = +1ч (HOUR_H)
     await page.mouse.up();
     await expect(block).not.toContainText("09:00–10:00"); // время сдвинулось
     await expect(block).toContainText("10:00–11:00");      // +1ч, прилипло к сетке

@@ -222,6 +222,8 @@ input, textarea, [contenteditable="true"] {
   flex: 0 0 auto; color: #fff; font-size: 14px; transition: background 140ms ease, border-color 140ms ease;
 }
 .checkbox.done { background: var(--accent); border-color: var(--accent); }
+.inbox-archive { padding: 0; background: transparent; }
+.inbox-open-area { display: flex; align-items: center; gap: var(--s3); cursor: pointer; }
 /* wont_do чекбокс (деталь/строки): серая заливка + СВЕТЛЫЙ крест (как done, но серый и крестик) */
 .checkbox.wontdo { background: var(--surface-2); border-color: var(--text-muted); color: var(--text); }
 .checkbox.wontdo svg { stroke-width: 2.6; }
@@ -770,16 +772,62 @@ body.wl-active .fab { display: none; }
 .screen.today { padding: 0 0 var(--s6); }
 .today-pad { padding: 0 var(--s4); }
 .today-head {
-  position: sticky; top: 0; z-index: 4;
+  position: sticky; top: env(safe-area-inset-top); z-index: 4;
   background: var(--bg);
   padding-top: var(--s4); padding-bottom: var(--s2);
   border-bottom: 1px solid var(--border);
+  transition: padding 253ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .today-head .screen-hero { margin-bottom: 0; }
+.today-head-primary,
+.today-summary {
+  overflow: hidden;
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
+  transition:
+    max-height 253ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 202.4ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 253ms cubic-bezier(0.4, 0, 0.2, 1),
+    margin 253ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear;
+}
+.today-head-primary { max-height: 44px; }
 .today-summary {
   font-family: var(--font-mono); font-feature-settings: "tnum";
-  font-size: 13px; color: var(--text-muted); margin-top: var(--s1);
+  font-size: 13px; color: var(--text-muted); margin-top: var(--s1); max-height: 24px;
 }
+.today-head-allday {
+  display: grid; grid-template-rows: 1fr;
+  opacity: 1; transform: translateY(0); visibility: visible;
+  transition:
+    grid-template-rows 253ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 202.4ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 253ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear;
+}
+.today-head-allday > .cal-allday { min-height: 0; overflow: hidden; }
+.today-head.is-collapsed .today-head-primary,
+.today-head.is-collapsed .today-summary {
+  max-height: 0; opacity: 0; transform: translateY(-8px);
+  margin-top: 0; margin-bottom: 0; pointer-events: none; visibility: hidden;
+  transition:
+    max-height 253ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 202.4ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 253ms cubic-bezier(0.4, 0, 0.2, 1),
+    margin 253ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 253ms;
+}
+.today-head.is-collapsed .today-head-allday {
+  grid-template-rows: 0fr; opacity: 0; transform: translateY(-8px);
+  pointer-events: none; visibility: hidden;
+  transition:
+    grid-template-rows 253ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 202.4ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 253ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 253ms;
+}
+.today-head.is-collapsed .t1-daterow { margin-top: 0; }
 /* шапка Today: заголовок-блок слева + чип «Сегодня» (прыжок к now) справа */
 .today-hero-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
 
@@ -809,6 +857,15 @@ body.wl-active .fab { display: none; }
 }
 /* all-day чипы закреплены в sticky-шапке */
 .today-head .cal-allday.today-pad { padding: var(--s2) var(--s4) var(--s3); }
+@media (prefers-reduced-motion: reduce) {
+  .today-head,
+  .today-head-primary,
+  .today-summary,
+  .today-head-allday,
+  .t1-daterow {
+    transition: none;
+  }
+}
 /* Today вид «Задачи» */
 .today-back {
   appearance: none; border: none; background: none; cursor: pointer;
@@ -1962,6 +2019,8 @@ body.wl-active .fab { display: none; }
 /* Миниатюра в строке задачи: одно фото — справа. */
 .ti-thumb { width: 46px; height: 46px; border-radius: 9px; flex: 0 0 auto;
   object-fit: cover; border: 1px solid var(--border); background: var(--surface-2); }
+.att-fallback { display: inline-flex; align-items: center; justify-content: center;
+  font-size: 23px; line-height: 1; }
 /* Стрип миниатюр под мета (несколько фото). */
 .ti-strip { display: flex; gap: 6px; margin-top: 8px; }
 .ti-strip .s { width: 40px; height: 40px; border-radius: 8px; flex: 0 0 auto;
@@ -1973,7 +2032,6 @@ body.wl-active .fab { display: none; }
 .ti-att-cnt { display: inline-flex; align-items: center; gap: 3px;
   background: var(--surface-2); border-radius: 6px; padding: 1px 6px;
   font-size: 11px; font-weight: 600; color: var(--text-muted); }
-
 /* Секция «Вложения» в детали задачи. */
 .att-sec { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 8px; }
 .att-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
@@ -1984,6 +2042,7 @@ body.wl-active .fab { display: none; }
   position: relative; border: 1px solid var(--border); background: var(--surface-2);
   padding: 0; cursor: pointer; }
 .att-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.att-detail-thumb { width: 100%; height: 100%; }
 .att-cell .exp { position: absolute; right: 6px; bottom: 6px; width: 18px; height: 18px;
   border-radius: 5px; background: rgba(0,0,0,.5); color: #fff; font-size: 10px;
   display: flex; align-items: center; justify-content: center; }

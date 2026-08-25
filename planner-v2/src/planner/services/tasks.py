@@ -4,7 +4,7 @@ from collections import defaultdict, deque
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Integer, func, select
+from sqlalchemy import Integer, func, or_, select
 
 from planner.config import get_settings
 from planner.db.models import CheckItem, InboxItem, Project, Tag, Task, TaskTag
@@ -21,9 +21,18 @@ async def _inbox_project_id(session) -> int | None:
 
 
 async def create_task(session, *, title: str, project_id: int | None = None, **fields) -> Task:
+    inbox_id = await _inbox_project_id(session)
     if project_id is None:
-        project_id = await _inbox_project_id(session)
-    task = Task(title=title, project_id=project_id, **fields)
+        project_id = inbox_id
+    inbox_origin = inbox_id is not None and project_id == inbox_id
+    if inbox_origin and fields.get("due_date") is not None:
+        project_id = None
+    task = Task(
+        title=title,
+        project_id=project_id,
+        inbox_origin=inbox_origin,
+        **fields,
+    )
     session.add(task)
     await session.flush()
     return task
@@ -91,6 +100,20 @@ async def list_tasks(
     # иначе смарт-список «Сегодня» расходится с тем, что у пользователя на устройстве.
     today = ref_date or date.today()
     stmt = select(Task).where(Task.status != "archived")
+    if (
+        scope == "all"
+        and project_id is None
+        and project_ids is None
+        and parent_task_id is None
+        and on_date is None
+        and from_date is None
+        and to_date is None
+    ):
+        # Smart «Все» is for scheduled/triaged work. Inbox origin survives a
+        # priority/project edit; due_date is the automatic triage boundary.
+        stmt = stmt.where(
+            or_(Task.inbox_origin.is_(False), Task.due_date.is_not(None))
+        )
     if parent_task_id is not None:
         stmt = stmt.where(Task.parent_task_id == parent_task_id)
     if on_date is not None:
@@ -128,14 +151,24 @@ async def list_tasks(
         window = today - timedelta(days=7)
         stmt = stmt.where(Task.status == target, func.date(Task.done_at) >= window)
     elif scope == "inbox":
-        inbox_id = await _inbox_project_id(session)
-        stmt = stmt.where(Task.project_id == inbox_id)
+        stmt = stmt.where(
+            Task.inbox_origin.is_(True),
+            Task.due_date.is_(None),
+            Task.status.in_(("todo", "in_progress")),
+        )
     # project_ids takes precedence over project_id
     if project_ids is not None:
         stmt = stmt.where(Task.project_id.in_(project_ids))
     elif project_id is not None:
         stmt = stmt.where(Task.project_id == project_id)
-    stmt = stmt.order_by(Task.due_date.is_(None), Task.due_date, Task.due_time, Task.order_index)
+    if scope == "inbox":
+        # A capture that was just opened becomes an Inbox Task. Keep it at the
+        # top so it does not appear to vanish into the end of a long legacy list.
+        stmt = stmt.order_by(Task.id.desc())
+    else:
+        stmt = stmt.order_by(
+            Task.due_date.is_(None), Task.due_date, Task.due_time, Task.order_index
+        )
     rows = await session.execute(stmt)
     return list(rows.scalars().all())
 
@@ -146,14 +179,14 @@ async def smart_list_counts(session, ref_date: date | None = None) -> dict[str, 
     today = ref_date or date.today()
     tomorrow = today + timedelta(days=1)
     next7_end = today + timedelta(days=7)
-    inbox_id = await _inbox_project_id(session)
-
     open_statuses = ("todo", "in_progress")
 
     # all
-    r_all = await session.execute(
-        select(func.count()).where(Task.status.in_(open_statuses))
+    all_stmt = select(func.count()).where(
+        Task.status.in_(open_statuses),
+        or_(Task.inbox_origin.is_(False), Task.due_date.is_not(None)),
     )
+    r_all = await session.execute(all_stmt)
     count_all = r_all.scalar_one()
 
     # today: ТОЛЬКО сегодняшние открытые (просрочка — отдельный счётчик/список «overdue»)
@@ -187,15 +220,18 @@ async def smart_list_counts(session, ref_date: date | None = None) -> dict[str, 
     count_next7 = r_next7.scalar_one()
 
     # inbox
-    if inbox_id is not None:
-        r_inbox = await session.execute(
-            select(func.count()).where(
-                Task.status.in_(open_statuses), Task.project_id == inbox_id
-            )
+    r_inbox = await session.execute(
+        select(func.count()).where(
+            Task.status.in_(open_statuses),
+            Task.inbox_origin.is_(True),
+            Task.due_date.is_(None),
         )
-        count_inbox = r_inbox.scalar_one()
-    else:
-        count_inbox = 0
+    )
+    count_inbox_tasks = r_inbox.scalar_one()
+    r_raw_inbox = await session.execute(
+        select(func.count()).where(InboxItem.status == "new")
+    )
+    count_inbox = count_inbox_tasks + r_raw_inbox.scalar_one()
 
     return {
         "all": count_all,
@@ -263,11 +299,29 @@ async def triage_inbox(session, inbox_id: int, *, project_id: int, title: str, *
     item = await session.get(InboxItem, inbox_id)
     if item is None:
         raise ValueError("inbox item not found")
-    task = Task(title=title, project_id=project_id, source=item.source, **fields)
+    internal_inbox_id = await _inbox_project_id(session)
+    if fields.get("due_date") is not None and project_id == internal_inbox_id:
+        project_id = None
+    task = Task(
+        title=title,
+        project_id=project_id,
+        source=item.source,
+        inbox_origin=True,
+        **fields,
+    )
     session.add(task)
     item.status = "triaged"
     await session.flush()
     return task
+
+
+async def release_internal_inbox_project(session, task: Task) -> None:
+    """A dated Inbox-origin task is normal work, not parked in the hidden project."""
+    if not task.inbox_origin or task.due_date is None:
+        return
+    inbox_id = await _inbox_project_id(session)
+    if inbox_id is not None and task.project_id == inbox_id:
+        task.project_id = None
 
 
 # --------------------------------------------------------------------------- #
@@ -429,6 +483,12 @@ async def generate_next(
         ref = task.due_date or date.today()
 
     nxt = next_date(rec, ref)
+    if base == "due":
+        local_today = datetime.now(
+            timezone or ZoneInfo(get_settings().app_timezone)
+        ).date()
+        while nxt is not None and nxt <= local_today:
+            nxt = next_date(rec, nxt)
 
     # close current
     task.status = "done"
@@ -478,6 +538,10 @@ async def complete_task(
     task = await session.get(Task, task_id)
     if task is None:
         raise ValueError("task not found")
+    # A durable client outbox may replay a completion whose response was lost
+    # during page unload. Replays must not generate another recurring successor.
+    if task.status == "done":
+        return task, None
     if task.recurrence_json:
         nxt = await generate_next(session, task, timezone)
         return task, nxt

@@ -140,6 +140,9 @@ async def patch_task(
             else:
                 setattr(t, key, value)
 
+    if "due_date" in fields:
+        await svc.release_internal_inbox_project(db, t)
+
     try:
         if payload.tag_ids is not None:
             await svc.set_task_tags(db, task_id, payload.tag_ids)

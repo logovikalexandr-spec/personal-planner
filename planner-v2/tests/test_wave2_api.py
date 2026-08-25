@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest_asyncio
 from fastapi.testclient import TestClient
@@ -136,12 +136,38 @@ def test_patch_done_with_recurrence_generates_next(client):
     body = r.json()
     assert body["task"]["status"] == "done"
     assert body["next_task"] is not None
-    assert body["next_task"]["due_date"] == "2026-06-03"
+    assert body["next_task"]["due_date"] == (date.today() + timedelta(days=1)).isoformat()
     reminders = body["next_task"]["reminders"]
     assert len(reminders) == 1
     assert reminders[0]["kind"] == "relative"
     assert reminders[0]["offset_minutes"] == 30
     assert reminders[0]["at_time"] is None
+
+
+def test_list_tasks_includes_recurrence_json_for_future_visibility(client):
+    rec = {"freq": "yearly", "interval": 1, "base": "due", "end": {"type": "never"}}
+    project = client.post(
+        "/api/projects", json={"name": "Семья"}, headers=HDR
+    )
+    assert project.status_code == 201, project.text
+    tid = _new_task(
+        client,
+        title="день рождения",
+        due_date="2033-06-22",
+        project_id=project.json()["id"],
+    )
+    response = client.patch(
+        f"/api/tasks/{tid}",
+        json={"recurrence_json": rec},
+        headers=HDR,
+    )
+    assert response.status_code == 200, response.text
+
+    listed = client.get("/api/tasks?scope=all&today=2026-07-29", headers=HDR)
+    assert listed.status_code == 200, listed.text
+    task = next(item for item in listed.json() if item["id"] == tid)
+    assert task["recurrence_json"]["freq"] == "yearly"
+    assert task["recurrence_json"]["base"] == "due"
 
 
 def test_patch_wont_do(client):

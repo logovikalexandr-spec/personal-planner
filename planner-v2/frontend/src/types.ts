@@ -53,7 +53,9 @@ export interface RecurrenceJson {
 
 export interface Task {
   id: number; title: string; project_id: number | null;
+  inbox_origin?: boolean;
   priority: Priority; status: TaskStatus;
+  created_at?: string | null;
   due_date: string | null; due_time: string | null; end_date: string | null; end_time: string | null;
   recurrence?: string | null; done_at?: string | null;
   has_reminders: boolean;

@@ -1,17 +1,17 @@
 """TDD tests for count_open_by_project, descendant_project_ids, smart_list_counts."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from planner.db.models import Project, Task
+from planner.db.models import InboxItem, Project, Task
 from planner.services.tasks import (
     count_open_by_project,
     descendant_project_ids,
+    list_tasks,
     smart_list_counts,
 )
-
 
 # ---------------------------------------------------------------------------
 # count_open_by_project
@@ -143,14 +143,21 @@ async def test_smart_list_counts(db_session):
         # archived, due today -> not counted
         Task(title="a7", project_id=other.id, status="archived", due_date=today),
         # inbox open -> all + inbox
-        Task(title="a8", project_id=inbox.id, status="todo"),
+        Task(
+            title="a8",
+            project_id=inbox.id,
+            inbox_origin=True,
+            status="todo",
+        ),
+        InboxItem(kind="text", source="telegram", raw_content="raw", status="new"),
+        InboxItem(kind="text", source="telegram", raw_content="old", status="triaged"),
     ])
     await db_session.flush()
 
     c = await smart_list_counts(db_session)
 
-    # all open tasks: a1, a2, a3, a4, a5, a8, a9 = 7
-    assert c["all"] == 7
+    # all excludes the open task that still belongs to Inbox.
+    assert c["all"] == 6
     # today: только a2 (due == сегодня); просрочка вынесена в overdue
     assert c["today"] == 1
     # overdue: a9 (due 3 дня назад, открыта)
@@ -159,8 +166,8 @@ async def test_smart_list_counts(db_session):
     assert c["tomorrow"] == 1
     # next7: a2 (today), a3 (tomorrow), a4 (day 5) = 3 (a9 просрочка не входит в next7)
     assert c["next7"] == 3
-    # inbox: a8 = 1
-    assert c["inbox"] == 1
+    # inbox = raw new InboxItem + open legacy Task in the Inbox project.
+    assert c["inbox"] == 2
 
 
 @pytest.mark.asyncio
@@ -196,8 +203,6 @@ async def test_smart_list_counts_ref_date_anchors_to_client(db_session):
 @pytest.mark.asyncio
 async def test_done_cancelled_scopes_7day_window(db_session):
     """scope done/cancelled = закрытые за 7 дней (по done_at); старше — не возвращаются."""
-    from datetime import UTC, datetime
-    from planner.services.tasks import list_tasks
     p = Project(name="P", slug="p-dc")
     db_session.add(p)
     await db_session.flush()

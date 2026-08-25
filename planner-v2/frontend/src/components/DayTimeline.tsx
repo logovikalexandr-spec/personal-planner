@@ -41,6 +41,7 @@ export const DayTimeline = memo(function DayTimeline({
   tasks, byId, isToday, onTapHour, onToggle, onOpen, onResize, autoScroll = true, nowAnchorId,
   gridRef: gridRefProp, onCreateDraft, compact = false, startHourOverride, scrollToNowKey = 0,
   scrollToHour, scrollToHourKey = 0,
+  onUserScroll, layoutAnchorRef,
   draft, onDraftChange, onDraftCommit, onDraftCancel, onDraftRetry, onDraftResize,
 }: {
   tasks: Task[];
@@ -68,6 +69,10 @@ export const DayTimeline = memo(function DayTimeline({
   /** Час, к которому скроллить по scrollToHourKey (для не-сегодня — открывать на 05:00). */
   scrollToHour?: number;
   scrollToHourKey?: number;
+  /** Только пользовательский GPU-scroll: offset и delta. Программные прыжки не сообщаются. */
+  onUserScroll?: (offset: number, delta: number) => void;
+  /** Элемент меняющейся высоты над таймлайном; ResizeObserver держит clip-height без зазора. */
+  layoutAnchorRef?: React.RefObject<HTMLElement>;
   /** Черновик создаваемой задачи (state живёт в родителе — Today). */
   draft?: Draft | null;
   onDraftChange?: (title: string) => void;
@@ -298,6 +303,7 @@ export const DayTimeline = memo(function DayTimeline({
     // maxOff КЕШИРУЕМ (не читать scrollHeight/clientHeight на каждый touchmove — это reflow = джанк)
     let maxOff = 0;
     const recalcMax = () => { maxOff = Math.max(0, g.scrollHeight - sc.clientHeight); };
+    const apply = () => { g.style.transform = `translate3d(0,${-offsetRef.current}px,0)`; };
     const fitHeight = () => {
       // во время редактирования черновика НЕ рефитим: клава дёргает visualViewport много раз →
       // высота клипа скакала бы каждый кадр → черновик «прыгает». Замораживаем раскладку.
@@ -306,11 +312,22 @@ export const DayTimeline = memo(function DayTimeline({
       const vh = window.visualViewport?.height ?? window.innerHeight;
       sc.style.height = `${Math.max(180, Math.round(vh - top - 76))}px`;   // до низа экрана минус таб-бар
       recalcMax();
+      offsetRef.current = Math.max(0, Math.min(offsetRef.current, maxOff));
+      apply();
     };
-    const apply = () => { g.style.transform = `translate3d(0,${-offsetRef.current}px,0)`; };
-    const setOff = (v: number) => { offsetRef.current = Math.max(0, Math.min(v, maxOff)); apply(); };
+    const setOff = (v: number, notify = false) => {
+      const previous = offsetRef.current;
+      const next = Math.max(0, Math.min(v, maxOff));
+      offsetRef.current = next;
+      apply();
+      if (notify && next !== previous) onUserScroll?.(next, next - previous);
+    };
 
     fitHeight(); apply();
+    const resizeObserver = layoutAnchorRef?.current && typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(fitHeight)
+      : null;
+    if (layoutAnchorRef?.current) resizeObserver?.observe(layoutAnchorRef.current);
     scrollNowRef.current = () => {                            // прыжок: now-линия вверху + ~час до неё над ней
       fitHeight();
       setOff(((nowMinRef.current - offsetMin) / 60) * HOUR_H - 70);
@@ -342,8 +359,7 @@ export const DayTimeline = memo(function DayTimeline({
       // не скроллим, если активен другой жест: создание (armed) / подъём-или-ресайз блока (dragRef)
       if (!dragging || createRef.current?.armed || dragRef.current) return;
       const y = e.touches[0].clientY;
-      offsetRef.current = Math.max(0, Math.min(startOff - (y - startY), maxOff));
-      apply();                                               // ПРЯМО (transform на композиторе дешёвый, без reflow/rAF-лага)
+      setOff(startOff - (y - startY), true);                 // ПРЯМО на композиторе + scroll-intent наружу
       const dt = e.timeStamp - lastT;
       if (dt > 0) { const inst = (y - lastY) / dt; vy = vy * 0.7 + inst * 0.3; }   // сглаженная скорость
       lastY = y; lastT = e.timeStamp;
@@ -357,8 +373,8 @@ export const DayTimeline = memo(function DayTimeline({
       let v = vy * 16;
       if (Math.abs(v) < 7) return;                           // ниже флик-порога → чёткая остановка, без инерции
       const step = () => {
-        offsetRef.current = Math.max(0, Math.min(offsetRef.current - v, maxOff));
-        apply(); v *= 0.95;                                  // затухание как нативное
+        setOff(offsetRef.current - v);                       // инерция = продолжение жеста, не новый swipe-intent для шапки
+        v *= 0.95;                                           // затухание как нативное
         raf = (Math.abs(v) > 0.35 && offsetRef.current > 0 && offsetRef.current < maxOff) ? requestAnimationFrame(step) : 0;
       };
       raf = requestAnimationFrame(step);
@@ -375,11 +391,12 @@ export const DayTimeline = memo(function DayTimeline({
       g.removeEventListener("touchmove", onTM);
       g.removeEventListener("touchend", onTE);
       g.removeEventListener("touchcancel", onTE);
+      resizeObserver?.disconnect();
       window.removeEventListener("resize", fitHeight);
       window.visualViewport?.removeEventListener("resize", fitHeight);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onCreateDraft, autoScroll, offsetMin]);
+  }, [onCreateDraft, autoScroll, offsetMin, onUserScroll, layoutAnchorRef]);
 
   // Прыжок к now-линии (по сигналу от Today: показ таба / кнопка «Сейчас»). После main-эффекта.
   useEffect(() => { scrollNowRef.current(); }, [scrollToNowKey]);

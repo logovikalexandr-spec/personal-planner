@@ -62,8 +62,10 @@ class AttachmentOut(BaseModel):
 
 class TaskOut(BaseModel):
     id: int
+    created_at: datetime
     title: str
     project_id: int | None
+    inbox_origin: bool = False
     priority: str
     status: str
     due_date: date | None
@@ -71,6 +73,9 @@ class TaskOut(BaseModel):
     end_date: date | None = None
     end_time: time | None = None
     recurrence: str | None = None
+    # Нужен и в списках: клиент отличает будущий recurring-successor от обычной
+    # будущей задачи и скрывает его из «Все» до наступления срока.
+    recurrence_json: dict | None = None
     has_reminders: bool = False
     done_at: datetime | None = None     # момент закрытия (done/wont_do) — для секций/retention
     description: str | None = None

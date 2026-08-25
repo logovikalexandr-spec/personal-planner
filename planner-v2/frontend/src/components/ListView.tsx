@@ -5,6 +5,8 @@ import { DateSheet, type DateValue } from "./DateSheet";
 import { PriorityPicker, ProjectPickerSheet } from "./pickers";
 import { Inbox } from "../screens/Inbox";
 import { deleteTask, getProjects, getTasks, patchTask } from "../api";
+import { clientToday } from "../lib/clientDate";
+import { visibleInAll } from "../lib/taskVisibility";
 import type { ActiveList, Priority, Project, Task } from "../types";
 import { tg } from "../telegram";
 import { IcoMenu } from "./icons";
@@ -40,7 +42,10 @@ async function fetchFor(a: ActiveList): Promise<Task[]> {
     const tmr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     openP = getTasks("all").then((ts) => ts.filter((t) => t.due_date === tmr && isOpen(t)));
   } else {
-    openP = getTasks("all").then((ts) => ts.filter(isOpen));   // «Все» — только открытые
+    const today = clientToday();
+    openP = getTasks("all").then(
+      (ts) => ts.filter((task) => isOpen(task) && visibleInAll(task, today)),
+    );
   }
 
   const [open, done, cancelled] = await Promise.all([
@@ -133,7 +138,12 @@ export function ListView({
         <h1 style={{ margin: 0 }}>{active.title}</h1>
       </div>
       {isInbox ? (
-        <Inbox onChange={onInboxChange} onOpenTask={onOpenTask} />
+        <Inbox
+          reloadKey={reloadKey}
+          projectsById={byId}
+          onChange={onInboxChange}
+          onOpenTask={onOpenTask}
+        />
       ) : status === "loading" ? (
         <div className="list" aria-busy="true">
           {[0, 1, 2, 3, 4].map((i) => <div key={i} className="skeleton" />)}

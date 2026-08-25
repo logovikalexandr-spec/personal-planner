@@ -21,7 +21,13 @@ async def _capture_and_ack(
     message: Message, *, kind: str, raw: str, attachment: dict | None = None
 ) -> None:
     async for session in get_session():
-        await inbox_svc.capture(session, kind=kind, raw_content=raw, attachment=attachment)
+        await inbox_svc.capture(
+            session,
+            kind=kind,
+            raw_content=raw,
+            source="telegram",
+            attachment=attachment,
+        )
         await session.commit()
     await message.answer("Принято в Inbox. Разобрать можно в Mini App.")
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  addAttachment, ApiError, attachmentSrc, createTask, deleteTask, getProjects, getTaskDetail,
+  addAttachment, ApiError, createTask, deleteTask, getProjects, getTaskDetail,
   patchTask,
 } from "../api";
 import { tg } from "../telegram";
@@ -18,6 +18,7 @@ import {
 } from "./pickers";
 import { PhotoViewer } from "./PhotoViewer";
 import { TaskItem } from "./TaskItem";
+import { AttachmentThumb } from "./AttachmentThumb";
 import {
   IcoBack, IcoBell, IcoCalendar2, IcoCheck, IcoList2, IcoMore, IcoPlus,
   IcoRepeat, IcoTrash, IcoXCircle,
@@ -269,6 +270,7 @@ export function TaskDetail({
   const done = task.status === "done";
   const wontDo = task.status === "wont_do";
   const atts = task.attachments ?? [];
+  const photoAtts = atts.filter((attachment) => attachment.kind !== "link");
   const closed = done || wontDo;   // wont_do = как выполненная (зачёркнут), но крестик
   const pColor = PRIORITY_COLOR[task.priority];
   const proj = task.project_id != null ? byId.get(task.project_id) : undefined;
@@ -403,12 +405,22 @@ export function TaskDetail({
             {atts.length > 0 && <span className="c">{atts.length}</span>}
           </div>
           <div className="att-grid">
-            {atts.map((a, i) => (
-              <button key={a.id} className="att-cell" onClick={() => setViewerStart(i)} aria-label="Открыть фото">
-                <img src={attachmentSrc(a.id)} alt="" />
-                <span className="exp">⛶</span>
-              </button>
-            ))}
+            {atts.map((a) => {
+              if (a.kind === "link") {
+                return (
+                  <div key={a.id} className="att-cell">
+                    <AttachmentThumb attachment={a} className="att-detail-thumb" />
+                  </div>
+                );
+              }
+              const photoIndex = photoAtts.findIndex((photo) => photo.id === a.id);
+              return (
+                <button key={a.id} className="att-cell" onClick={() => setViewerStart(photoIndex)} aria-label="Открыть фото">
+                  <AttachmentThumb attachment={a} className="att-detail-thumb" />
+                  <span className="exp">⛶</span>
+                </button>
+              );
+            })}
             <button className="att-add" aria-label="Добавить фото" onClick={() => fileRef.current?.click()}>＋</button>
           </div>
           <input
@@ -491,9 +503,9 @@ export function TaskDetail({
       {picker === "project" && (
         <ProjectPickerSheet value={task.project_id} onPick={setProject} onClose={() => setPicker(null)} />
       )}
-      {viewerStart != null && atts.length > 0 && (
+      {viewerStart != null && photoAtts.length > 0 && (
         <PhotoViewer
-          atts={atts}
+          atts={photoAtts}
           start={viewerStart}
           onClose={() => setViewerStart(null)}
           onDeleted={async () => { await load(); onChanged(); }}

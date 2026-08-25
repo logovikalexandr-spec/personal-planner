@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -94,9 +94,45 @@ async def test_complete_task_with_recurrence_generates_next(db_session):
     assert closed.status == "done"
     assert nxt is not None
     assert nxt.status == "todo"
-    assert nxt.due_date == date(2026, 6, 3)
+    assert nxt.due_date == date.today() + timedelta(days=1)
     assert nxt.title == "daily"
     assert nxt.progress == 0
+
+
+@pytest.mark.asyncio
+async def test_replayed_recurring_completion_does_not_create_duplicate(db_session):
+    await _inbox(db_session)
+    rec = {"freq": "daily", "interval": 1, "base": "due", "end": {"type": "never"}}
+    task = await svc.create_task(
+        db_session, title="daily", due_date=date(2026, 6, 2), recurrence_json=rec
+    )
+
+    closed, first_next = await svc.complete_task(db_session, task.id)
+    replayed, replay_next = await svc.complete_task(db_session, task.id)
+    rows = (await db_session.execute(Task.__table__.select())).all()
+
+    assert closed.status == "done"
+    assert replayed.status == "done"
+    assert first_next is not None
+    assert replay_next is None
+    assert len(rows) == 2
+
+
+@pytest.mark.asyncio
+async def test_overdue_recurrence_skips_missed_dates(db_session):
+    await _inbox(db_session)
+    rec = {"freq": "daily", "interval": 1, "base": "due", "end": {"type": "never"}}
+    task = await svc.create_task(
+        db_session,
+        title="overdue daily",
+        due_date=date.today().fromordinal(date.today().toordinal() - 10),
+        recurrence_json=rec,
+    )
+
+    _, next_task = await svc.complete_task(db_session, task.id)
+
+    assert next_task is not None
+    assert next_task.due_date > date.today()
 
 
 @pytest.mark.asyncio

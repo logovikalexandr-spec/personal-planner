@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
@@ -36,7 +38,142 @@ def test_create_and_list_task(client):
     tid = r.json()["id"]
     lst = client.get("/api/tasks?scope=all", headers=HDR)
     assert lst.status_code == 200
-    assert any(t["id"] == tid for t in lst.json())
+    assert all(t["id"] != tid for t in lst.json())
+    inbox = client.get("/api/tasks?scope=inbox", headers=HDR)
+    assert inbox.status_code == 200
+    assert any(t["id"] == tid for t in inbox.json())
+
+
+def test_inbox_origin_survives_priority_and_project_until_date(client):
+    created = client.post(
+        "/api/tasks", json={"title": "разобрать входящее"}, headers=HDR
+    )
+    assert created.status_code == 201, created.text
+    task_id = created.json()["id"]
+
+    project = client.post(
+        "/api/projects", json={"name": "Работа", "slug": "work-inbox-origin"}, headers=HDR
+    )
+    assert project.status_code == 201, project.text
+
+    priority = client.patch(
+        f"/api/tasks/{task_id}", json={"priority": "high"}, headers=HDR
+    )
+    assert priority.status_code == 200, priority.text
+    moved = client.patch(
+        f"/api/tasks/{task_id}",
+        json={"project_id": project.json()["id"]},
+        headers=HDR,
+    )
+    assert moved.status_code == 200, moved.text
+
+    inbox_ids = {
+        task["id"] for task in client.get("/api/tasks?scope=inbox", headers=HDR).json()
+    }
+    all_ids = {
+        task["id"] for task in client.get("/api/tasks?scope=all", headers=HDR).json()
+    }
+    counts = client.get("/api/counts", headers=HDR).json()
+    assert task_id in inbox_ids
+    assert task_id not in all_ids
+    assert counts["inbox"] == 1
+    assert counts["all"] == 0
+
+    dated = client.patch(
+        f"/api/tasks/{task_id}", json={"due_date": "2026-08-05"}, headers=HDR
+    )
+    assert dated.status_code == 200, dated.text
+    assert dated.json()["task"]["project_id"] == project.json()["id"]
+    assert task_id not in {
+        task["id"] for task in client.get("/api/tasks?scope=inbox", headers=HDR).json()
+    }
+    assert task_id in {
+        task["id"] for task in client.get("/api/tasks?scope=all", headers=HDR).json()
+    }
+
+    undated = client.patch(
+        f"/api/tasks/{task_id}", json={"due_date": None}, headers=HDR
+    )
+    assert undated.status_code == 200, undated.text
+    assert task_id in {
+        task["id"] for task in client.get("/api/tasks?scope=inbox", headers=HDR).json()
+    }
+    assert task_id not in {
+        task["id"] for task in client.get("/api/tasks?scope=all", headers=HDR).json()
+    }
+
+
+def test_assigning_date_unparks_internal_inbox_project_and_date_removal_restores_inbox(
+    client,
+):
+    created = client.post(
+        "/api/tasks", json={"title": "запланировать без проекта"}, headers=HDR
+    )
+    assert created.status_code == 201, created.text
+    task_id = created.json()["id"]
+
+    dated = client.patch(
+        f"/api/tasks/{task_id}", json={"due_date": "2026-08-06"}, headers=HDR
+    )
+    assert dated.status_code == 200, dated.text
+    assert dated.json()["task"]["project_id"] is None
+    assert task_id not in {
+        task["id"] for task in client.get("/api/tasks?scope=inbox", headers=HDR).json()
+    }
+    assert task_id in {
+        task["id"] for task in client.get("/api/tasks?scope=all", headers=HDR).json()
+    }
+
+    cleared = client.patch(
+        f"/api/tasks/{task_id}", json={"due_date": None}, headers=HDR
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert task_id in {
+        task["id"] for task in client.get("/api/tasks?scope=inbox", headers=HDR).json()
+    }
+    assert task_id not in {
+        task["id"] for task in client.get("/api/tasks?scope=all", headers=HDR).json()
+    }
+
+
+def test_task_out_exposes_created_at_for_chronological_inbox_merge(client):
+    created = client.post(
+        "/api/tasks", json={"title": "входящая с датой"}, headers=HDR
+    )
+    assert created.status_code == 201, created.text
+    created_at = created.json()["created_at"]
+    assert datetime.fromisoformat(created_at)
+
+    listed = client.get("/api/tasks?scope=inbox", headers=HDR)
+    assert listed.status_code == 200, listed.text
+    item = next(task for task in listed.json() if task["id"] == created.json()["id"])
+    assert item["created_at"] == created_at
+
+
+def test_archive_inbox_task_removes_from_active_feed_but_preserves_record(client):
+    created = client.post(
+        "/api/tasks", json={"title": "архивируемая входящая"}, headers=HDR
+    )
+    assert created.status_code == 201, created.text
+    task_id = created.json()["id"]
+
+    archived = client.patch(
+        f"/api/tasks/{task_id}", json={"status": "archived"}, headers=HDR
+    )
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["task"]["status"] == "archived"
+
+    active_ids = {
+        task["id"]
+        for task in client.get("/api/tasks?scope=inbox", headers=HDR).json()
+    }
+    assert task_id not in active_ids
+
+    preserved = client.get(f"/api/tasks/{task_id}", headers=HDR)
+    assert preserved.status_code == 200, preserved.text
+    assert preserved.json()["id"] == task_id
+    assert preserved.json()["title"] == "архивируемая входящая"
+    assert preserved.json()["status"] == "archived"
 
 
 def test_task_requires_auth(client):

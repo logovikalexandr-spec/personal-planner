@@ -4,7 +4,8 @@ import { tg } from "../telegram";
 import { shouldShowImpact } from "../lib/impact";
 import { stageColor } from "../lib/stage";
 import { IcoCalendar2, IcoMove, IcoTrash, IcoCheck, IcoSelectCircle, IcoXCircle, IcoStage, IcoEdit } from "./icons";
-import { attachmentSrc } from "../api";
+import { formatTaskDay } from "../lib/taskDate";
+import { AttachmentThumb } from "./AttachmentThumb";
 
 // Волна 2 F2 — строка задачи со свайпом + long-press → multi-select. Мокапы B (swipe) + D (select/won't-do).
 // ОДНО поведение везде (PATTERNS): этот компонент — единственная строка задачи в списках.
@@ -19,17 +20,12 @@ const OPEN_THRESHOLD = 60; // свайп влево дальше этого = з
 const LONGPRESS_MS = 450;
 
 // Дата/время строки задачи: ISO -> «3 июня», время -> «17:00» (без секунд). Мета DESIGN §"Строка задачи".
-const MONTH_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
-function fmtDay(date: string): string | null {
-  const d = new Date(date + "T00:00:00");
-  return Number.isNaN(d.getTime()) ? null : `${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`;
-}
 // Полная длительность: «20 июн · 19:00–22:00»; многодневная: «20 июн – 22 июн · 19:00–22:00».
 function fmtMeta(date: string | null, time: string | null, endDate?: string | null, endTime?: string | null): string {
   const parts: string[] = [];
   if (date) {
-    const ds = fmtDay(date);
-    const de = endDate && endDate !== date ? fmtDay(endDate) : null;
+    const ds = formatTaskDay(date);
+    const de = endDate && endDate !== date ? formatTaskDay(endDate) : null;
     if (ds) parts.push(de ? `${ds} – ${de}` : ds);
   }
   if (time) {
@@ -49,6 +45,7 @@ function isOverdueDate(date: string | null): boolean {
 export interface TaskItemProps {
   task: Task;
   onToggle: (t: Task) => void;
+  toggleLabel?: string;
   color?: string | null;
   onOpen?: (t: Task) => void;
   // Волна 2 F2: свайп-действия (если не переданы — слот не показывается).
@@ -65,7 +62,7 @@ export interface TaskItemProps {
 }
 
 function TaskItemBase({
-  task, onToggle, color, onOpen,
+  task, onToggle, toggleLabel = "done", color, onOpen,
   onSwipeComplete, onSwipeEdit, onSwipeDate, onSwipeMove, onSwipeDelete,
   selectMode = false, selected = false, onLongPress, onSelectToggle,
 }: TaskItemProps) {
@@ -255,7 +252,7 @@ function TaskItemBase({
             className={`checkbox ${done ? "done" : ""} ${wontDo ? "wontdo" : ""}`}
             onClick={() => onToggle(task)}
             role="button"
-            aria-label="done"
+            aria-label={toggleLabel}
           >
             {checkboxGlyph}
           </div>
@@ -282,14 +279,16 @@ function TaskItemBase({
           {/* несколько фото → стрип миниатюр под текстом */}
           {!wontDo && atts.length > 1 && (
             <div className="ti-strip" onClick={bodyTap}>
-              {atts.slice(0, 3).map((a) => <img key={a.id} className="s" src={attachmentSrc(a.id)} alt="" />)}
+              {atts.slice(0, 3).map((a) => (
+                <AttachmentThumb key={a.id} attachment={a} className="s" />
+              ))}
               {atts.length > 3 && <div className="s more">+{atts.length - 3}</div>}
             </div>
           )}
         </div>
         {/* одно фото → миниатюра справа */}
         {!wontDo && atts.length === 1 && (
-          <img className="ti-thumb" src={attachmentSrc(atts[0].id)} alt="" onClick={bodyTap} />
+          <AttachmentThumb attachment={atts[0]} className="ti-thumb" onClick={bodyTap} />
         )}
       </div>
     </div>
