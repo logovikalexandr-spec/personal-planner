@@ -2,6 +2,27 @@
 
 > Где остановились. Апдейтить на `/wrapup`.
 
+## ✅ 2026-10-12: чьи задачи — пилюля «ALEX» и сегменты «Все · Мои · ALEX» — НА PROD
+
+Задачи ALEX (метка «ALEX») в строке — серая пилюля «ALEX» справа; над списком —
+сегменты «Все · Мои · ALEX» со счётом открытых (нет задач ALEX — переключателя нет),
+выбор помнится. Выбор владельца — вариант 2 из трёх (доска, 12.10). Коммит `2119fc9`,
+тесты `src/components/Owner.test.tsx`, превью `preview-owner-mock.html`.
+
+Актуальный release:
+`/root/planner-hotfix-alex-owner-filter-20261012-0115/planner-v2`,
+JS `index-BBNaZRvT.js`, CSS `index-BDEO8FGs.css`. Health ok, migrate exit 0,
+reminders healthy, bot conflicts 0. Откат: `docker tag
+planner-app:rollback-before-owner-filter planner-app:latest` и `docker compose -f
+docker-compose.prod.yml up -d` из
+`/root/planner-hotfix-today-header-two-up-swipes-20260730-013014/planner-v2`.
+
+⚠️ Сервер: 2 ядра, 3,8 ГБ, без подкачки, свободно ~180 МБ. Полная сборка образа
+(`docker compose build` — `npm run build` внутри) 12.10 загнала его в трэшинг
+(load 85, health молчал) — остановлена, контейнеры не пострадали. Выкладка фронта:
+`npm run build` локально → `dist/` на сервер → тонкий образ `FROM` текущего с заменой
+`/app/frontend/dist` → `up -d`. Лог: `контекст/сессии/2026-10-12-alex-owner-filter.md`.
+
 ## ✅ 2026-07-29: Telegram-напоминания Planner работают в production
 
 Настройка «напомнить за N минут/часов/дней» теперь создаёт каноническое правило и доставляет push через отдельный PostgreSQL-worker `planner-reminders`. Есть обычный, перенесённый и overdue-формат, кнопка «Открыть задачу», retry/backoff, lease/ownership от дублей, heartbeat/healthcheck и перенос правил в повторяющиеся задачи. Production release `d246a07`, Alembic `a3b4c5d6e7f8`; `reminder.fire_at NOT NULL`, legacy `task.reminder_at` удалён. Worker healthy, API/app 200, `planner-bot` без конфликтов, архивный `pp-bot` = `no exited`. Backup: `/root/backups/planner-before-reminders-20260728-110254.dump`. Proof-задачи 245–248 удалены вместе с reminder-строками. Лог: `контекст/сессии/2026-07-29-telegram-reminders.md`.
