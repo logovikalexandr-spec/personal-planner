@@ -79,6 +79,24 @@ input, textarea, [contenteditable="true"] {
 /* метка этапа задачи (A6): мишень-глиф + «этап N», цвет по статусу */
 .stagelbl { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
 .stagelbl svg { width: 12px; height: 12px; }
+/* Владелец задачи (11.10, выбор владельца — вариант 2): пилюля «ALEX» справа в строке и сегменты «Все · Мои · ALEX».
+   Steel, без второго акцента (§2); активный сегмент — Ember текстом. */
+.own-pill {
+  flex: 0 0 auto; align-self: center; margin-left: var(--s2); padding: 2px 7px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+  font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
+}
+.owner-cnt { font-size: 12px; color: inherit; opacity: 0.7; margin-left: 6px; }
+.owner-seg {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; margin-bottom: var(--s3);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.owner-seg-btn {
+  min-height: 36px; border: none; border-radius: 9px; background: transparent; color: var(--text-muted);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background 140ms ease, color 140ms ease;
+}
+.owner-seg-btn.active { background: var(--surface); color: var(--accent); }
+.owner-seg-btn:active { transform: scale(0.97); }
 /* просроченные карточки в Ретро — компактнее и пропорциональнее (scoped, глобальный TaskItem не трогаем) */
 .retro-od .task-row { min-height: 0; padding: 10px 12px; gap: 10px; align-items: flex-start; }
 .retro-od .checkbox { width: 20px; height: 20px; margin-top: 1px; }

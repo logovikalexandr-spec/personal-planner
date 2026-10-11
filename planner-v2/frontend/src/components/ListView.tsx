@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Empty } from "./Empty";
 import { TaskListBody } from "./TaskListBody";
 import { DateSheet, type DateValue } from "./DateSheet";
@@ -10,6 +10,8 @@ import { visibleInAll } from "../lib/taskVisibility";
 import type { ActiveList, Priority, Project, Task } from "../types";
 import { tg } from "../telegram";
 import { IcoMenu } from "./icons";
+import { OwnerFilter } from "./OwnerFilter";
+import { isAlexTask, loadOwnerFilter, ownerMatch, saveOwnerFilter, type OwnerFilter as Owner } from "../lib/owner";
 
 function resolveColor(projectId: number | null, byId: Map<number, Project>): string | null {
   let cur = projectId != null ? byId.get(projectId) : undefined;
@@ -68,6 +70,15 @@ export function ListView({
   const [pickTargets, setPickTargets] = useState<Task[]>([]); // на кого применить выбор из picker'а
 
   const isInbox = active.kind === "smart" && active.key === "inbox";
+  // «Все · Мои · ALEX» (11.10): чьи задачи показывать; счёт — по открытым
+  const [owner, setOwner] = useState<Owner>(loadOwnerFilter);
+  const pickOwner = (f: Owner) => { setOwner(f); saveOwnerFilter(f); };
+  const counts = useMemo(() => {
+    const open = tasks.filter(isOpen);
+    const alex = open.filter(isAlexTask).length;
+    return { all: open.length, mine: open.length - alex, alex };
+  }, [tasks]);
+  const shown = useMemo(() => tasks.filter((t) => ownerMatch(t, owner)), [tasks, owner]);
 
   useEffect(() => {
     getProjects().then((ps) => setById(new Map(ps.map((p) => [p.id, p])))).catch(() => {});
@@ -137,6 +148,7 @@ export function ListView({
         <button className="hamb" onClick={onMenu} aria-label="Меню"><IcoMenu /></button>
         <h1 style={{ margin: 0 }}>{active.title}</h1>
       </div>
+      {!isInbox && status === "ready" && <OwnerFilter value={owner} onChange={pickOwner} counts={counts} />}
       {isInbox ? (
         <Inbox
           reloadKey={reloadKey}
@@ -155,9 +167,14 @@ export function ListView({
         />
       ) : tasks.length === 0 ? (
         <Empty text="Пусто. Жми + чтобы добавить." />
+      ) : shown.length === 0 ? (
+        <Empty
+          text={owner === "alex" ? "У ALEX здесь задач нет." : "Твоих задач здесь нет."}
+          action={<button className="btn btn-ghost" onClick={() => pickOwner("all")}>Показать все</button>}
+        />
       ) : (
         <TaskListBody
-          tasks={tasks}
+          tasks={shown}
           colorOf={(t) => resolveColor(t.project_id, byId)}
           groupByProjectMap={active.kind === "smart" ? byId : undefined}
           onOpen={onOpenTask}
