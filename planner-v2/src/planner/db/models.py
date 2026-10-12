@@ -5,6 +5,7 @@ from datetime import date, datetime, time
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -82,6 +83,11 @@ class StageDependency(Base):
 
 class Task(Base):
     __tablename__ = "task"
+    # Ограничение в базе (миграция d7e8f9a0b1c2): запись мимо API тоже не принимает чужих значений (12.10, F042).
+    __table_args__ = (
+        CheckConstraint("status IN ('todo','in_progress','done','wont_do','archived')", name="ck_task_status"),
+        CheckConstraint("priority IN ('none','low','medium','high')", name="ck_task_priority"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     title: Mapped[str] = mapped_column(String(500))

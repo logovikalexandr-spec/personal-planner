@@ -6,6 +6,11 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 
+# Только эти значения (12.10, аудит ALEX F042): «open» и «med», записанные мимо списка, прятали задачу со всех экранов.
+TaskStatus = Literal["todo", "in_progress", "done", "wont_do", "archived"]
+TaskPriority = Literal["none", "low", "medium", "high"]
+
+
 class TagOut(BaseModel):
     id: int
     name: str
@@ -40,7 +45,7 @@ class ReminderIn(BaseModel):
 class TaskCreate(BaseModel):
     title: str
     project_id: int | None = None
-    priority: str = "none"
+    priority: TaskPriority = "none"
     due_date: date | None = None
     due_time: time | None = None
     end_date: date | None = None
@@ -94,8 +99,8 @@ class TaskOut(BaseModel):
 
 class TaskPatch(BaseModel):
     title: str | None = None
-    status: str | None = None
-    priority: str | None = None
+    status: TaskStatus | None = None
+    priority: TaskPriority | None = None
     project_id: int | None = None
     due_date: date | None = None
     due_time: time | None = None

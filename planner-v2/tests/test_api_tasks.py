@@ -385,3 +385,29 @@ def test_density_requires_auth(client):
     from datetime import date
     t = date.today().isoformat()
     assert client.get(f"/api/tasks/density?from={t}&to={t}").status_code == 401
+
+
+def test_status_and_priority_only_known_values(client):
+    """12.10 (аудит ALEX F042): задача #152 со статусом «open» и 16 задач с важностью «med» были записаны мимо
+    списка значений — #152 пропала со всех экранов (они берут только todo|in_progress). API принимает только
+    известные значения; правильные проходят как раньше."""
+    for bad in ({"title": "x", "priority": "med"}, {"title": "x", "priority": "urgent"}):
+        assert client.post("/api/tasks", json=bad, headers=HDR).status_code == 422
+    tid = client.post("/api/tasks", json={"title": "x", "priority": "medium"}, headers=HDR).json()["id"]
+    for bad in ({"status": "open"}, {"status": "closed"}, {"priority": "med"}):
+        assert client.patch(f"/api/tasks/{tid}", json=bad, headers=HDR).status_code == 422
+    for ok in ({"status": "in_progress"}, {"priority": "high"}, {"status": "todo", "priority": "none"}):
+        assert client.patch(f"/api/tasks/{tid}", json=ok, headers=HDR).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_database_rejects_unknown_status_and_priority(db_session):
+    """Запись мимо API (сессии писали прямо в базу) — ограничение в самой базе."""
+    from sqlalchemy.exc import IntegrityError
+
+    from planner.db.models import Task
+    for fields in ({"status": "open"}, {"priority": "med"}):
+        db_session.add(Task(title="x", **fields))
+        with pytest.raises(IntegrityError):
+            await db_session.commit()
+        await db_session.rollback()
