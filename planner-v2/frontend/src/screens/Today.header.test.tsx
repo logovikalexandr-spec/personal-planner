@@ -15,16 +15,7 @@ vi.mock("../api", () => api);
 
 vi.mock("../components/DayTimeline", () => ({
   priorityColor: () => null,
-  DayTimeline: ({
-    onUserScroll,
-  }: {
-    onUserScroll?: (offset: number, delta: number) => void;
-  }) => (
-    <div>
-      <button onClick={() => onUserScroll?.(30, 30)}>mock-scroll-down</button>
-      <button onClick={() => onUserScroll?.(160, -40)}>mock-scroll-up</button>
-    </div>
-  ),
+  DayTimeline: () => <div />,
 }));
 
 const allDayTask: Task = {
@@ -42,7 +33,8 @@ const allDayTask: Task = {
   created_at: "2026-07-30T08:00:00Z",
 };
 
-describe("Today collapsible timeline header", () => {
+// Шапка «Задач» больше не сворачивается (владелец 12.10: «при скролле вниз задачи исчезают… нихера неудобно»).
+describe("Today timeline header", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.getDayTasks.mockResolvedValue([allDayTask]);
@@ -50,7 +42,7 @@ describe("Today collapsible timeline header", () => {
     api.getTasks.mockResolvedValue([]);
   });
 
-  it("сжимает сразу вниз, но раскрывает только после двух отдельных свайпов вверх", async () => {
+  it("заголовок, счёт и «весь день» остаются на месте при скролле вниз", async () => {
     render(
       <Today
         reloadKey={0}
@@ -62,55 +54,19 @@ describe("Today collapsible timeline header", () => {
         onOpenDrawer={() => {}}
       />,
     );
-
-    expect(screen.getByRole("heading", { name: "Задачи" })).not.toBeNull();
     const summary = await screen.findByTestId("text-summary");
     const allDay = screen.getByTestId("allday");
-    fireEvent.click(screen.getByRole("button", { name: "mock-scroll-down" }));
 
-    expect(screen.queryByRole("heading", { name: "Задачи" })).toBeNull();
-    expect(screen.getByTestId("btn-date")).not.toBeNull();
-    expect(summary.getAttribute("aria-hidden")).toBe("true");
-    expect(allDay.getAttribute("aria-hidden")).toBe("true");
-
-    const swipeUp = () => {
-      fireEvent.touchStart(window, { touches: [{ clientY: 200 }] });
-      fireEvent.click(screen.getByRole("button", { name: "mock-scroll-up" }));
-      fireEvent.touchEnd(window, { touches: [] });
-    };
-    swipeUp();
-
-    expect(screen.queryByRole("heading", { name: "Задачи" })).toBeNull();
-    expect(summary.getAttribute("aria-hidden")).toBe("true");
-    expect(allDay.getAttribute("aria-hidden")).toBe("true");
-
-    swipeUp();
-
-    expect(screen.getByRole("heading", { name: "Задачи" })).not.toBeNull();
-    expect(summary.getAttribute("aria-hidden")).toBe("false");
-    expect(allDay.getAttribute("aria-hidden")).toBe("false");
-  });
-
-  it("не сжимается от программного window-scroll без touch-жеста", async () => {
-    render(
-      <Today
-        reloadKey={0}
-        view="timeline"
-        onViewChange={() => {}}
-        onOpenInbox={() => {}}
-        onQuickAdd={() => {}}
-        inboxCount={0}
-        onOpenDrawer={() => {}}
-      />,
-    );
-    await screen.findByTestId("text-summary");
-    Object.defineProperty(document.documentElement, "scrollTop", {
-      configurable: true,
-      value: 30,
-    });
-
+    fireEvent.touchStart(window, { touches: [{ clientY: 400 }] });
+    fireEvent.touchMove(window, { touches: [{ clientY: 200 }] });
+    Object.defineProperty(document.documentElement, "scrollTop", { configurable: true, value: 200 });
     fireEvent.scroll(window);
+    fireEvent.touchEnd(window, { touches: [] });
 
     expect(screen.getByRole("heading", { name: "Задачи" })).not.toBeNull();
+    expect(screen.getByText("Задача на весь день")).not.toBeNull();
+    expect(document.querySelector(".today-head.is-collapsed")).toBeNull();
+    expect(summary.getAttribute("aria-hidden")).toBeNull();
+    expect(allDay.getAttribute("aria-hidden")).toBeNull();
   });
 });

@@ -118,29 +118,19 @@ test("A5 — all-day: 2 чипа + «+N ещё», разворот показы�
   await expect(page.getByTestId("btn-allday-toggle")).toHaveAttribute("aria-label", "свернуть");
 });
 
-test("скролл таймлайна сжимает шапку сразу и раскрывает после двух свайпов", async ({ page }) => {
+// Шапка не сворачивается (владелец 12.10: «при скролле вниз задачи исчезают… нихера неудобно»).
+test("скролл таймлайна не прячет шапку и «весь день»", async ({ page }) => {
   await page.goto(FULL);
   const header = page.locator(".today-head");
-  const expandedHeight = (await header.boundingBox())?.height ?? 0;
+  const height = (await header.boundingBox())?.height ?? 0;
 
   await swipeTimeline(page, 620, 580);
-  await expect(header).toHaveClass(/is-collapsed/);
-  await expect(page.getByRole("heading", { name: "Задачи" })).toBeHidden();
-  await expect(page.getByTestId("btn-date")).toBeVisible();
-  await expect(page.getByTestId("text-summary")).toBeHidden();
-  await expect(page.getByTestId("allday")).toBeHidden();
-  await expect.poll(async () => (await header.boundingBox())?.height ?? 0)
-    .toBeLessThan(expandedHeight);
-
-  await swipeTimeline(page, 580, 620);
-  await expect(header).toHaveClass(/is-collapsed/);
-  await expect(page.getByRole("heading", { name: "Задачи" })).toBeHidden();
-
-  await swipeTimeline(page, 580, 620);
+  await swipeTimeline(page, 620, 400);
   await expect(header).not.toHaveClass(/is-collapsed/);
   await expect(page.getByRole("heading", { name: "Задачи" })).toBeVisible();
   await expect(page.getByTestId("text-summary")).toBeVisible();
   await expect(page.getByTestId("allday")).toBeVisible();
+  expect((await header.boundingBox())?.height ?? 0).toBe(height);
 });
 
 test("draft — удержание пустого часа открывает инлайн-черновик", async ({ page }) => {
