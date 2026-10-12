@@ -1,9 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from planner.api.auth import InitDataError, TelegramUser, require_owner, verify_init_data
+from planner.api.auth import TelegramUser, require_owner
 from planner.api.deps import get_db
 from planner.api.schemas import AttachmentOut
 from planner.config import Settings, get_settings
@@ -13,38 +13,16 @@ from planner.services import attachments as att_svc
 router = APIRouter()
 
 
-def _auth_media(settings: Settings, token: str | None, init: str | None) -> None:
-    """Авторизация для <img>: токен в query (PWA) или initData в query (Telegram).
-
-    <img src> не умеет слать заголовки, поэтому токен идёт параметром URL.
-    """
-    import hmac
-
-    if settings.pwa_token and token and hmac.compare_digest(token, settings.pwa_token):
-        return
-    if init:
-        try:
-            verify_init_data(
-                init,
-                bot_token=settings.telegram_bot_token,
-                owner_id=settings.owner_telegram_id,
-                max_age_sec=settings.mini_app_initdata_max_age_sec,
-            )
-            return
-        except InitDataError:
-            pass
-    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "auth required")
-
-
 @router.get("/api/attachments/{att_id}/file")
 async def get_file(
     att_id: int,
+    _: Annotated[TelegramUser, Depends(require_owner)],
     db: Annotated[AsyncSession, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
-    token: str | None = Query(None),
-    init: str | None = Query(None),
 ):
-    _auth_media(settings, token, init)
+    """Байты вложения — под теми же заголовками, что весь API (initData или Bearer). Ключ и initData в адресе больше
+    не принимаются (аудит ALEX 12.10 F043: вечный ключ владельца уходил в адрес картинки); клиент грузит fetch'ем и
+    показывает blob:."""
     att = await att_svc.get(db, att_id)
     if att is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "attachment not found")

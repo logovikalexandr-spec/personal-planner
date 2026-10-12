@@ -1,7 +1,6 @@
-import { authHeaders, getToken } from "./lib/auth";
+import { authHeaders } from "./lib/auth";
 import { clientToday } from "./lib/clientDate";
 import { taskStatusOutbox } from "./lib/taskStatusOutbox";
-import { tg } from "./telegram";
 import type {
   AiNote, Attachment, CheckItem, Counts, HabitInput, HabitOut, InboxItem, MetricInput, MetricOut,
   Milestone, Priority, Project, RecurrenceJson,
@@ -165,14 +164,21 @@ export const resolveInbox = (id: number, taskId?: number) =>
   req<InboxItem>(`/api/inbox/${id}/resolve`, { method: "POST", body: JSON.stringify({ task_id: taskId ?? null }) });
 
 // ── Вложения (фото) ──
-// src для <img>: токен/initData идут в query (img не шлёт заголовки).
-export function attachmentSrc(id: number): string {
-  const p = new URLSearchParams();
-  const token = getToken();
-  if (token) p.set("token", token);
-  const init = tg()?.initData;
-  if (init) p.set("init", init);
-  return `/api/attachments/${id}/file?${p.toString()}`;
+// Байты — запросом с заголовками авторизации (как весь API), показ — адресом из памяти браузера (blob:): ключ PWA и
+// initData в адрес картинки не попадают (аудит ALEX 12.10 F043: был ?token= — вечный ключ владельца в адресе).
+// Кэш на сессию страницы: превью и просмотр берут один и тот же адрес, байты качаются один раз.
+const attachmentUrls = new Map<number, Promise<string>>();
+export function attachmentUrl(id: number): Promise<string> {
+  let p = attachmentUrls.get(id);
+  if (!p) {
+    p = fetch(`/api/attachments/${id}/file`, { headers: { ...authHeaders() } }).then(async (r) => {
+      if (!r.ok) throw new Error(`attachment ${id} -> ${r.status}`);
+      return URL.createObjectURL(await r.blob());
+    });
+    p.catch(() => attachmentUrls.delete(id)); // не вышло — следующий показ спросит снова
+    attachmentUrls.set(id, p);
+  }
+  return p;
 }
 export async function addAttachment(taskId: number, file: File): Promise<Attachment> {
   const fd = new FormData();

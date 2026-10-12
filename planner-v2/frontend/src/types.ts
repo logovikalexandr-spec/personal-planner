@@ -4,7 +4,7 @@ export type TaskStatus = "todo" | "in_progress" | "done" | "wont_do" | "archived
 
 export interface Tag { id: number; name: string; color?: string | null; }
 
-// Вложение (фото). Байты отдаёт /api/attachments/{id}/file?token=… (см. attachmentSrc).
+// Вложение (фото). Байты отдаёт /api/attachments/{id}/file под заголовками авторизации (см. attachmentUrl).
 export interface Attachment { id: number; kind: string; }
 
 // Волна 2 §1: лёгкий пункт чеклиста (НЕ задача). Двигает task.progress.

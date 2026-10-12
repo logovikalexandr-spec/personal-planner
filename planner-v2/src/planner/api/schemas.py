@@ -60,7 +60,7 @@ class TaskCreate(BaseModel):
 class AttachmentOut(BaseModel):
     id: int
     kind: str
-    # Клиент строит src = /api/attachments/{id}/file?token=… (байты отдаёт отдельный роут).
+    # Байты — /api/attachments/{id}/file под заголовками авторизации; клиент показывает blob: (аудит ALEX 12.10 F043).
 
     model_config = {"from_attributes": True}
 

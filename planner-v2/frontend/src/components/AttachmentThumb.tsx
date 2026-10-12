@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { attachmentSrc } from "../api";
+import { useAttachmentUrl } from "../lib/useAttachmentUrl";
 import type { Attachment } from "../types";
 
 export function AttachmentThumb({
@@ -11,7 +10,7 @@ export function AttachmentThumb({
   className: string;
   onClick?: () => void;
 }) {
-  const [failed, setFailed] = useState(false);
+  const url = useAttachmentUrl(attachment.id, attachment.kind !== "link");
 
   if (attachment.kind === "link") {
     return (
@@ -26,7 +25,7 @@ export function AttachmentThumb({
     );
   }
 
-  if (failed) {
+  if (url === "failed") {
     return (
       <span
         className={`${className} att-fallback`}
@@ -39,13 +38,9 @@ export function AttachmentThumb({
     );
   }
 
-  return (
-    <img
-      className={className}
-      src={attachmentSrc(attachment.id)}
-      alt=""
-      onClick={onClick}
-      onError={() => setFailed(true)}
-    />
-  );
+  if (url === null) {  // грузится — место под картинку уже стоит, без прыжка
+    return <span className={`${className} att-fallback`} role="img" aria-label="Загружается" onClick={onClick} />;
+  }
+
+  return <img className={className} src={url} alt="" onClick={onClick} />;
 }

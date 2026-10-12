@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("../api", () => ({
-  attachmentSrc: (id: number) => `/api/attachments/${id}/file`,
+  attachmentUrl: (id: number) => Promise.resolve(`blob:/attachments/${id}`),
   createTask: api.createTask,
   getInbox: api.getInbox,
   getTasks: api.getTasks,

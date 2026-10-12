@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { attachmentSrc, deleteAttachment } from "../api";
+import { deleteAttachment } from "../api";
+import { useAttachmentUrl } from "../lib/useAttachmentUrl";
 import { confirmDialog } from "../lib/confirm";
 import type { Attachment } from "../types";
 import { IcoTrash } from "./icons";
@@ -16,9 +17,11 @@ export function PhotoViewer({
 }) {
   const [idx, setIdx] = useState(Math.min(Math.max(start, 0), atts.length - 1));
   const startX = useRef<number | null>(null);
+  const cur = atts.length ? atts[Math.min(idx, atts.length - 1)] : null;
+  const url = useAttachmentUrl(cur?.id ?? 0, !!cur);
 
-  if (atts.length === 0) return null;
-  const cur = atts[Math.min(idx, atts.length - 1)];
+  if (!cur) return null;
+  const src = typeof url === "string" && url !== "failed" ? url : undefined;
 
   function go(d: number) {
     setIdx((i) => Math.min(Math.max(i + d, 0), atts.length - 1));
@@ -32,6 +35,7 @@ export function PhotoViewer({
   }
 
   async function remove() {
+    if (!cur) return;
     const ok = await confirmDialog("Удалить фото?", { body: "Вложение удалится навсегда." });
     if (!ok) return;
     const id = cur.id;
@@ -46,11 +50,11 @@ export function PhotoViewer({
       <div className="pv-bar">
         <button className="pv-ic" onClick={onClose} aria-label="Закрыть">✕</button>
         <div style={{ flex: 1 }} />
-        <a className="pv-ic" href={attachmentSrc(cur.id)} download target="_blank" rel="noreferrer" aria-label="Скачать">⤓</a>
+        <a className="pv-ic" href={src} download={`photo-${cur.id}`} target="_blank" rel="noreferrer" aria-label="Скачать">⤓</a>
         <button className="pv-ic" onClick={remove} aria-label="Удалить"><IcoTrash /></button>
       </div>
       <div className="pv-stage" onTouchStart={onTS} onTouchEnd={onTE}>
-        <img className="pv-img" src={attachmentSrc(cur.id)} alt="" />
+        {src && <img className="pv-img" src={src} alt="" />}
         {idx > 0 && <button className="pv-nav left" onClick={() => go(-1)} aria-label="Назад">‹</button>}
         {idx < atts.length - 1 && <button className="pv-nav right" onClick={() => go(1)} aria-label="Вперёд">›</button>}
       </div>
