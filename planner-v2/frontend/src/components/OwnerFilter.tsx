@@ -2,7 +2,7 @@ import type { OwnerFilter as F } from "../lib/owner";
 
 // «Все · Мои · ALEX» над списком (11.10, выбор владельца — вариант 2: сегменты во всю ширину, счёт открытых).
 // Нет задач ALEX в списке — переключателя нет.
-const LABEL: Record<F, string> = { all: "Все", mine: "Мои", alex: "ALEX" };
+const LABEL: Record<F, string> = { all: "Все", mine: "Мои", alex: "AURA" };
 const ORDER: F[] = ["all", "mine", "alex"];
 
 export function OwnerFilter({ value, onChange, counts }: {

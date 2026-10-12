@@ -171,7 +171,7 @@ export function ListView({
         <Empty text="Пусто. Жми + чтобы добавить." />
       ) : shown.length === 0 ? (
         <Empty
-          text={owner === "alex" ? "У ALEX здесь задач нет." : "Твоих задач здесь нет."}
+          text={owner === "alex" ? "У AURA здесь задач нет." : "Твоих задач здесь нет."}
           action={<button className="btn btn-ghost" onClick={() => pickOwner("all")}>Показать все</button>}
         />
       ) : (

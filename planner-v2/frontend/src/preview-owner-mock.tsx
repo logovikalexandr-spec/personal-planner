@@ -23,7 +23,7 @@ try { localStorage.setItem("planner.ownerFilter", q.get("f") ?? "all"); } catch 
 };
 
 const d = (n: number) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
-const ALEX = [{ id: 2, name: "ALEX", color: "#2DD47A" }];
+const ALEX = [{ id: 2, name: "AURA", color: "#2DD47A" }];
 const PROJECTS: Project[] = [
   { id: 25, name: "AI-система апгрейд", slug: "ai", is_inbox: false, parent_id: null, open_count: 6, color: "#5B8DEF", icon: null, pinned: false, order_index: 0 },
 ];

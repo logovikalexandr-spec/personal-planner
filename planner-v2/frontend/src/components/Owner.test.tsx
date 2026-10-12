@@ -17,6 +17,7 @@ describe("владелец задачи", () => {
   it("ALEX — по метке без регистра и пробелов; чужая метка — твоя задача", () => {
     expect(isAlexTask(alex)).toBe(true);
     expect(isAlexTask({ ...alex, tags: [{ id: 9, name: " alex " }] })).toBe(true);
+    expect(isAlexTask({ ...alex, tags: [{ id: 2, name: "AURA" }] })).toBe(true);  // видимое имя (12.10)
     expect(isAlexTask(other)).toBe(false);
     expect(isAlexTask(base)).toBe(false);
   });
@@ -43,7 +44,7 @@ describe("владелец задачи", () => {
 describe("пилюля «ALEX» в строке", () => {
   it("у задачи ALEX есть, у твоей — нет", () => {
     render(<TaskItem task={alex} onToggle={() => {}} />);
-    expect(screen.getByLabelText("Делает ALEX").textContent).toBe("ALEX");
+    expect(screen.getByLabelText("Делает AURA").textContent).toBe("AURA");
   });
   it("у твоей задачи и у «не буду делать» — нет", () => {
     const { container, rerender } = render(<TaskItem task={other} onToggle={() => {}} />);
@@ -58,7 +59,7 @@ describe("сегменты «Все · Мои · ALEX»", () => {
     const pick = vi.fn();
     render(<OwnerFilter value="all" onChange={pick} counts={{ all: 6, mine: 4, alex: 2 }} />);
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Все6", "Мои4", "ALEX2"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["Все6", "Мои4", "AURA2"]);
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
     fireEvent.click(tabs[2]);
     expect(pick).toHaveBeenCalledWith("alex");

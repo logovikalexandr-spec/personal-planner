@@ -73,7 +73,7 @@ function TaskItemBase({
   const done = task.status === "done";
   const wontDo = task.status === "wont_do";
   const atts = task.attachments ?? [];
-  const alex = isAlexTask(task);   // делает ALEX (метка «ALEX») — пилюля справа в строке
+  const alex = isAlexTask(task);   // делает AURA (метка «AURA») — пилюля справа в строке
   const isOverdue = !done && !wontDo && isOverdueDate(task.due_date);
   // Кант СТРОГО по приоритету (визуал-спека §3): high/medium/low дают полосу,
   // none — нет полосы. Цвет проекта больше НЕ красит кант (ушёл в тинт фона).
@@ -288,7 +288,7 @@ function TaskItemBase({
             </div>
           )}
         </div>
-        {alex && !wontDo && <span className="own-pill mono" aria-label="Делает ALEX">ALEX</span>}
+        {alex && !wontDo && <span className="own-pill mono" aria-label="Делает AURA">AURA</span>}
         {/* одно фото → миниатюра справа */}
         {!wontDo && atts.length === 1 && (
           <AttachmentThumb attachment={atts[0]} className="ti-thumb" onClick={bodyTap} />
