@@ -22,9 +22,9 @@ const AURA_TIMED = t(2, "Разобрать входящие", { due_time: "11:0
 const AURA_ALLDAY = t(3, "Стратегия дохода", { tags: AURA });
 const MINE_DONE = t(4, "Тренировка", { status: "done", due_time: "07:00:00", end_time: "08:00:00" });
 
-const today = (look?: 1 | 2 | 3, view: "timeline" | "tasks" = "timeline") => render(
+const today = (view: "timeline" | "tasks" = "timeline") => render(
   <Today reloadKey={0} view={view} onViewChange={() => {}} onOpenInbox={() => {}} onQuickAdd={() => {}} inboxCount={0}
-    onOpenDrawer={() => {}} ownerLook={look} />,
+    onOpenDrawer={() => {}} />,
 );
 const titles = () => screen.queryAllByTestId("tl-task").map((x) => x.textContent);
 
@@ -39,11 +39,11 @@ describe("«Задачи»: Все · Мне · AURA вместо «Сейчас
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("«Сейчас» нет; сегменты со счётом открытых; AURA — только её задачи везде, выбор помнится", async () => {
+  it("«Сейчас» нет; сегменты; AURA — только её задачи везде, выбор помнится", async () => {
     today();
     const tabs = await screen.findAllByRole("tab");
     expect(screen.queryByRole("button", { name: "Сейчас" })).toBeNull();
-    expect(tabs.map((x) => x.textContent)).toEqual(["Все3", "Мне1", "AURA2"]);
+    expect(tabs.map((x) => x.textContent)).toEqual(["Все", "Мне", "AURA"]);
     expect(titles()).toEqual(["Созвон с Линой", "Разобрать входящие", "Тренировка"]);
     expect(screen.getByTestId("text-summary").textContent).toBe("4 задач · 1 закрыто");
     fireEvent.click(tabs[2]);
@@ -68,11 +68,15 @@ describe("«Задачи»: Все · Мне · AURA вместо «Сейчас
     expect(titles()).toEqual([]);
   });
 
-  it("виды 2 и 3 — узкие сегменты в строке шапки; вид «Список» — тот же фильтр", async () => {
-    const { unmount } = today(2);
-    expect((await screen.findByTestId("owner-seg")).className).toContain("compact");
+  it("вид 2 (выбор «2»): узкие сегменты в строке даты, дата короче; вид «Список» — тот же фильтр", async () => {
+    const { unmount } = today();
+    const seg = await screen.findByTestId("owner-seg");
+    expect(seg.className).toContain("compact");
+    expect(seg.parentElement?.className).toBe("t1-daterow");
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["Все", "Мне", "AURA"]); // без счёта
+    expect(screen.getByTestId("btn-date").textContent).not.toMatch(/понедельник|вторник|среда|четверг|пятница|суббота|воскресенье/);
     unmount();
-    today(3, "tasks");
+    today("tasks");
     fireEvent.click((await screen.findAllByRole("tab"))[2]);
     expect(screen.getByText("Без времени · 1")).not.toBeNull();
   });

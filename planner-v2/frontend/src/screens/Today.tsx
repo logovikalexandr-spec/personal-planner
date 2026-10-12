@@ -46,7 +46,6 @@ type LoadState = "loading" | "error" | "ready";
 
 export function Today({
   reloadKey, hidden = false, onOpenTask, view, onViewChange, onOpenInbox, onQuickAdd, inboxCount, onOpenDrawer, gotoDay,
-  ownerLook = 1,
 }: {
   reloadKey: number;
   /** Экран скрыт (keep-alive: App рендерит через .screen-host[hidden]). Сигнал для авто-коммита черновика (E9). */
@@ -61,9 +60,6 @@ export function Today({
   onOpenDrawer: () => void;
   /** Внешний переход на дату (тап дня в Календаре «Дни»). nonce = повторный тап той же даты. */
   gotoDay?: { iso: string; n: number } | null;
-  /** Где сегменты «Все · Мне · AURA» (12.10, вместо «Сейчас»): 1 — строкой под датой, 2 — в строке даты,
-   *  3 — в строке заголовка. Временно — до выбора владельца по превью preview-today-owner-mock.html. */
-  ownerLook?: 1 | 2 | 3;
 }) {
   // Выбранный день таба «Задачи» (T1): по умолчанию сегодня; свайп/датапикер двигают.
   const [selectedISO, setSelectedISO] = useState(localToday);
@@ -77,7 +73,8 @@ export function Today({
   const [tasks, setTasks] = useState<Task[]>([]);
   const [overdue, setOverdue] = useState<Task[]>([]);
   const [byId, setById] = useState<Map<number, Project>>(new Map());
-  // «Все · Мне · AURA» (12.10, вместо «Сейчас»): чьи задачи на таймлайне и в списке; выбор общий со «Списками»
+  // «Все · Мне · AURA» (12.10, вместо «Сейчас»; место — вид 2 «в строке даты», выбор владельца «2»): чьи задачи на
+  // таймлайне и в списке; выбор общий со «Списками»
   const [owner, setOwner] = useState<Owner>(loadOwnerFilter);
   const pickOwner = (f: Owner) => { setOwner(f); saveOwnerFilter(f); };
   const [state, setState] = useState<LoadState>("loading");
@@ -402,22 +399,21 @@ export function Today({
               <div className="t1-hero-top">
                 <button className="t1-burger" data-testid="btn-burger" onClick={onOpenDrawer} aria-label="Проекты"><IcoMenu /></button>
                 <h1>Задачи</h1>
-                {ownerLook === 3 && <OwnerFilter value={owner} onChange={pickOwner} counts={counts} compact />}
               </div>
             </div>
             <div className="t1-daterow">
               <button className="t1-datebtn" data-testid="btn-date" onClick={() => setPickerOpen(true)}>
                 <IcoCalendar2 />
                 <span style={{ textTransform: "capitalize" }}>
-                  {(ownerLook === 2 && segShown ? FMT_SHORT : FMT)
+                  {(segShown ? FMT_SHORT : FMT)
                     .format(new Date(selectedISO + "T00:00:00"))}
                 </span>
                 <span className="chev"><IcoChevronDown /></span>
               </button>
-              {!isToday && (ownerLook === 2 && segShown
+              {!isToday && (segShown
                 ? <button className="t1-jump t1-jump-ico" data-testid="btn-today-jump" onClick={goToday} aria-label="Сегодня"><IcoToday /></button>
                 : <button className="t1-jump" data-testid="btn-today-jump" onClick={goToday}>Сегодня</button>)}
-              {ownerLook === 2 && <OwnerFilter value={owner} onChange={pickOwner} counts={counts} compact showCounts={false} />}
+              <OwnerFilter value={owner} onChange={pickOwner} counts={counts} compact showCounts={false} />
               {pickerOpen && (
                 <DateJumpSheet
                   initial={selectedISO}
@@ -426,9 +422,6 @@ export function Today({
                 />
               )}
             </div>
-            {ownerLook === 1 && (
-              <div className="t1-owner"><OwnerFilter value={owner} onChange={pickOwner} counts={counts} /></div>
-            )}
             {shown.length > 0 && (
               <div
                 className="today-summary"

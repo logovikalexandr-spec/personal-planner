@@ -4,7 +4,7 @@ import { Today } from "./screens/Today";
 import type { Project, Task } from "./types";
 
 // ── Превью «Задачи» (12.10, идеи Александра п. 6): «Сейчас» → «Все · Мне · AURA», пилюля AURA на таймлайне ──
-// Три места сегментов живым Today (ownerLook 1|2|3): верхний ряд — сегодня, нижний — другой день (с «Сегодня»).
+// Утверждённый вид — 2 «в строке даты» (выбор владельца 12.10: «2»): слева — сегодня, справа — другой день.
 // /app/preview-today-owner-mock.html  (&f=mine|alex — фильтр, &none=1 — день без задач AURA)
 const q = new URLSearchParams(location.search);
 try { localStorage.setItem("planner.ownerFilter", q.get("f") ?? "all"); } catch { /* превью */ }
@@ -42,24 +42,19 @@ window.fetch = ((input: RequestInfo | URL) => {
   return json({ ok: true });
 }) as typeof window.fetch;
 
-const LOOKS: [1 | 2 | 3, string][] = [[1, "1 · Строкой под датой"], [2, "2 · В строке даты"], [3, "3 · В строке заголовка"]];
-const phone = (look: 1 | 2 | 3, day: string | null) => (
-  <div data-testid={`look-${look}-${day ? "other" : "today"}`}
+const phone = (day: string | null) => (
+  <div data-testid={`look-${day ? "other" : "today"}`}
     style={{ width: 390, height: 700, background: "var(--bg)", overflow: "hidden", display: "flex", flexDirection: "column", position: "relative", borderRadius: 18 }}>
     <Today reloadKey={0} view="timeline" onViewChange={() => {}} onOpenInbox={() => {}} onQuickAdd={() => {}}
-      inboxCount={0} onOpenDrawer={() => {}} ownerLook={look} gotoDay={day ? { iso: day, n: 1 } : null} />
+      inboxCount={0} onOpenDrawer={() => {}} gotoDay={day ? { iso: day, n: 1 } : null} />
   </div>
 );
 createRoot(document.getElementById("root")!).render(
-  <div style={{ padding: 24 }}>
+  <div style={{ padding: 24, display: "flex", gap: 24 }}>
     {[null, iso(1)].map((day) => (
-      <div key={day ?? "today"} style={{ marginBottom: 28 }}>
-        <div style={{ fontSize: 15, marginBottom: 10 }}>{day ? "Другой день (есть «Сегодня»)" : "Сегодня (было «Сейчас»)"}</div>
-        <div style={{ display: "flex", gap: 24 }}>
-          {LOOKS.map(([look, name]) => (
-            <div key={look}><div style={{ fontSize: 14, fontWeight: 600, margin: "0 0 8px 4px" }}>{name}</div>{phone(look, day)}</div>
-          ))}
-        </div>
+      <div key={day ?? "today"}>
+        <div style={{ fontSize: 14, fontWeight: 600, margin: "0 0 8px 4px" }}>{day ? "Другой день (есть «Сегодня»)" : "Сегодня (было «Сейчас»)"}</div>
+        {phone(day)}
       </div>
     ))}
   </div>,
