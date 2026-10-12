@@ -2115,7 +2115,7 @@ body.wl-active .fab { display: none; }
 }
 
 /* «Выполнено · Отменить» — минута на передумать (12.10, lib/doneUndo). Грамматика .app-notice: Slate, hairline, над
-   таб-баром; стоит над круглым [+], не перекрывает его. Вид — data-look (1 «Строка», 2 «Полоса», 3 «Кольцо»). */
+   таб-баром; стоит над круглым [+], не перекрывает его. Вид — «Полоса» (выбор владельца 12.10): время тает снизу. */
 .undo-toast {
   position: fixed; z-index: 91; left: var(--s4); right: var(--s4);
   bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + var(--s3) + var(--fab) + var(--s3));
@@ -2135,29 +2135,11 @@ body.wl-active .fab { display: none; }
   background: transparent; color: var(--accent); font: 600 14px var(--font); transition: transform 120ms ease;
 }
 .undo-toast__btn:active { transform: scale(0.98); }
-.undo-toast__btn--chip { background: var(--surface); border: 1px solid var(--border); color: var(--text); }
-/* 1 «Строка»: галочка как у выполненной строки, секунды — Geist Mono */
-.undo-toast__ok {
-  flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff;
-  display: flex; align-items: center; justify-content: center;
-}
-.undo-toast__ok svg { width: 14px; height: 14px; stroke-width: 3; }
-.undo-toast__sec { flex: 0 0 auto; font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); }
-/* 2 «Полоса»: время тает снизу; linear — честное время, не переход */
+/* полоса времени; linear — честное время, не переход */
 .undo-toast__bar {
   --undo-from: 1; /* доля минуты, что осталась на начало полосы (ставит DoneUndoToast) */
   position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent);
   transform-origin: left center; animation-name: undo-bar; animation-timing-function: linear; animation-fill-mode: forwards;
 }
 @keyframes undo-bar { from { transform: scaleX(var(--undo-from)); } to { transform: scaleX(0); } }
-/* 3 «Кольцо»: кольцо таймера (размер чекбокса строки) с секундами внутри */
-.undo-toast__ring { position: relative; flex: 0 0 28px; width: 28px; height: 28px; }
-.undo-toast__ring svg { width: 28px; height: 28px; transform: rotate(-90deg); }
-.undo-toast__ring circle { fill: none; stroke-width: 2.5; }
-.undo-toast__ring-track { stroke: var(--ring-track); }
-.undo-toast__ring-left { stroke: var(--accent); stroke-linecap: round; }
-.undo-toast__ring em {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  font: 500 10px var(--font-mono); font-style: normal; color: var(--text);
-}
 @media (prefers-reduced-motion: reduce) { .undo-toast { animation: none; } }

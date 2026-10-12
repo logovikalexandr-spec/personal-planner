@@ -4,14 +4,14 @@ import { createRoot } from "react-dom/client";
 import { ListView } from "./components/ListView";
 import { BottomTabs } from "./components/BottomTabs";
 import { Fab } from "./components/Fab";
-import { DoneUndoToast, type UndoLook } from "./components/DoneUndoToast";
+import { DoneUndoToast } from "./components/DoneUndoToast";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import type { Project, Task } from "./types";
 
 // ── Превью «Выполнено · Отменить» (12.10, идеи Александра п. 6: «случайный клик — всё улетело? Пауза отправки
-// выполненной задачи — 1 минута») ── три вида рядом на живом ListView и настоящем пути patchTask → lib/doneUndo:
-// галочка в любом телефоне — тост во всех трёх; «Отменить» — задача снова открыта; PATCH на сервер — через минуту,
-// строкой внизу. /app/preview-undo-mock.html
+// выполненной задачи — 1 минута») ── живой ListView и настоящий путь patchTask → lib/doneUndo: галочка — тост;
+// «Отменить» — задача снова открыта; PATCH на сервер — через минуту, строкой внизу. Утверждённый вид — «Полоса»
+// (выбор владельца 12.10 из трёх, его ответ: «2»). /app/preview-undo-mock.html
 
 (window as unknown as { Telegram: unknown }).Telegram = {
   WebApp: {
@@ -55,12 +55,6 @@ window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   return json({ ok: true });
 }) as typeof window.fetch;
 
-const LOOKS: Array<[UndoLook, string, string]> = [
-  [1, "1 · Строка", "галочка, что выполнено, секунды числом"],
-  [2, "2 · Полоса", "без чисел — полоса времени тает снизу"],
-  [3, "3 · Кольцо", "кольцо таймера с секундами, «Отменить» чипом"],
-];
-
 function Log() {
   const [, set] = useState(0);
   useEffect(() => { const h = () => set((n) => n + 1); window.addEventListener("undo-preview:sent", h); return () => window.removeEventListener("undo-preview:sent", h); }, []);
@@ -74,25 +68,17 @@ function Log() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode><ErrorBoundary>
     <div style={{ padding: 24, fontFamily: "var(--font)", color: "#f4f4f5" }}>
-      <div style={{ fontSize: 15, marginBottom: 16, maxWidth: 1230, lineHeight: 1.45 }}>
-        Отметь задачу выполненной в любом телефоне — внизу появится «Отменить» во всех трёх видах. Минута на передумать:
-        «Отменить» — задача снова открыта, на сервер ничего не ушло. Отметь сразу две подряд — одно «Отменить» на последнюю.
+      <div style={{ fontSize: 15, marginBottom: 16, maxWidth: 390, lineHeight: 1.45 }}>
+        Отметь задачу выполненной — внизу «Отменить» и полоса времени. Минута на передумать: «Отменить» — задача снова
+        открыта, на сервер ничего не ушло.
       </div>
-      <div style={{ display: "flex", gap: 24, alignItems: "flex-start" }}>
-        {LOOKS.map(([look, name, about]) => (
-          <div key={look}>
-            <div style={{ fontWeight: 600, marginBottom: 4 }}>{name}</div>
-            <div style={{ color: "#8a8b91", fontSize: 13, marginBottom: 10 }}>{about}</div>
-            {/* transform — рамка становится опорой для position: fixed: тост, [+] и таб-бар живут внутри телефона */}
-            <div data-testid={`phone-${look}`} style={{ width: 390, height: 844, background: "var(--bg)", overflow: "auto", position: "relative", transform: "translateZ(0)", borderRadius: 28 }}>
-              <ListView active={{ kind: "project", id: 25, title: "Финансы" }} reloadKey={0}
-                onMenu={() => {}} onInboxChange={() => {}} onOpenTask={() => {}} />
-              <Fab onAdd={() => {}} />
-              <BottomTabs active="today" onChange={() => {}} />
-              <DoneUndoToast look={look} />
-            </div>
-          </div>
-        ))}
+      {/* transform — рамка становится опорой для position: fixed: тост, [+] и таб-бар живут внутри телефона */}
+      <div data-testid="phone" style={{ width: 390, height: 844, background: "var(--bg)", overflow: "auto", position: "relative", transform: "translateZ(0)", borderRadius: 28 }}>
+        <ListView active={{ kind: "project", id: 25, title: "Финансы" }} reloadKey={0}
+          onMenu={() => {}} onInboxChange={() => {}} onOpenTask={() => {}} />
+        <Fab onAdd={() => {}} />
+        <BottomTabs active="today" onChange={() => {}} />
+        <DoneUndoToast />
       </div>
       <Log />
     </div>
