@@ -29,8 +29,11 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallbackDenylist: [/^\/api/],   // API не кэшируем и не подменяем шеллом
-        globPatterns: ["**/*.{js,css,html,woff2,png,svg}"],
+        // index.html — НЕ из precache: маршрут precache (с directoryIndex: /app/ → index.html) и NavigationRoute(index.html)
+        // плагина стоят раньше NetworkFirst ниже и отдавали навигацию из кэша — iPhone открывал старый index.html и
+        // старый бандл, новое было видно только после pull-to-refresh (12.10: «нет никаких изменений в planner»).
+        navigateFallback: null,
+        globPatterns: ["**/*.{js,css,woff2,png,svg}"],
         // Навигация = NetworkFirst: онлайн всегда тянет свежий index.html → свежие хэши
         // бандла (новый деплой грузится без ручной чистки SW-кэша). Офлайн → кэш-фолбэк.
         runtimeCaching: [
