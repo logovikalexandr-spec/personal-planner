@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRefreshSignal } from "../lib/refreshSignal";
+import { useTaskStatusEvent, withStatus } from "../lib/doneUndo";
 import { DayTimeline, priorityColor } from "../components/DayTimeline";
 import { TaskItem } from "../components/TaskItem";
 import { QuickAddBar } from "../components/QuickAddBar";
@@ -181,9 +182,11 @@ export function Today({
     tg()?.HapticFeedback?.impactOccurred?.("light");
     // клик по чекбоксу: done/wont_do → todo (снять), иначе → done
     const next = t.status === "done" || t.status === "wont_do" ? "todo" : "done";
-    await patchTask(t.id, { status: next });
+    await patchTask(t.id, { status: next }, { title: t.title, prev: t.status });
     load();
   }, [load]);
+  // «Отменить» у «выполнено» (lib/doneUndo) — статус до галочки, на месте
+  useTaskStatusEvent((m) => { setTasks(withStatus(m)); setOverdue(withStatus(m)); });
 
   // ресайз/перенос блока: оптимистично меняем время локально (мгновенно, без рефетча
   // и мигания скелетоном) → патч в фоне; при ошибке тихо ресинкаем.

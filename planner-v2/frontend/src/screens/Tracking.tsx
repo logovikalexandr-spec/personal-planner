@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useRefreshSignal } from "../lib/refreshSignal";
+import { useTaskStatusEvent } from "../lib/doneUndo";
 import { Empty } from "../components/Empty";
 import { TaskItem } from "../components/TaskItem";
 import { Sheet } from "../components/Sheet";
@@ -602,6 +603,7 @@ export function Tracking() {
 
   useEffect(() => { load(); }, [load]);
   useRefreshSignal(load); // pull-to-refresh
+  useTaskStatusEvent(() => { load(); }); // «Отменить» у «выполнено» — ретро заново
 
   const replaceHabit = (h: HabitOut) => setHabits((p) => p.map((x) => (x.id === h.id ? h : x)));
   const replaceMetric = (m: MetricOut) => setMetrics((p) => p.map((x) => (x.id === m.id ? m : x)));
@@ -636,7 +638,7 @@ export function Tracking() {
   }
   function onOverdueDone(t: Task) {
     tg()?.HapticFeedback?.impactOccurred?.("light");
-    completeTask(t.id).then(load).catch(load);  // закрыл просроченную → пересчёт ретро
+    completeTask(t.id, { title: t.title, prev: t.status }).then(load).catch(load);  // закрыл просроченную → пересчёт ретро
   }
 
   if (loading) return <div className="screen"><div className="screen-hero"><h1>Привычки</h1></div><div className="trk-seclbl">Загрузка…</div></div>;

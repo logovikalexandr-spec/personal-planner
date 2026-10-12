@@ -18,6 +18,7 @@ import {
 } from "./pickers";
 import { PhotoViewer } from "./PhotoViewer";
 import { TaskItem } from "./TaskItem";
+import { useTaskStatusEvent, withStatus } from "../lib/doneUndo";
 import { AttachmentThumb } from "./AttachmentThumb";
 import {
   IcoBack, IcoBell, IcoCalendar2, IcoCheck, IcoList2, IcoMore, IcoPlus,
@@ -143,6 +144,10 @@ export function TaskDetail({
   function patchLocal(p: Partial<TaskDetailT>) {
     setTask((cur) => (cur ? { ...cur, ...p } : cur));
   }
+  // «Отменить» у «выполнено» (lib/doneUndo): задача и её подзадачи — статус до галочки
+  useTaskStatusEvent((m) => setTask((cur) => (cur ? {
+    ...cur, status: (m.get(cur.id) ?? cur.status) as TaskDetailT["status"], subtasks: withStatus(m)(cur.subtasks ?? []),
+  } : cur)));
 
   async function commitTitle() {
     if (!task) return;
@@ -166,7 +171,7 @@ export function TaskDetail({
     tg()?.HapticFeedback?.impactOccurred?.("light");
     const next = task.status === "done" || task.status === "wont_do" ? "todo" : "done";
     patchLocal({ status: next });
-    await patchTask(task.id, { status: next });
+    await patchTask(task.id, { status: next }, { title: task.title, prev: task.status });
     onChanged();
   }
   async function toggleSub(s: TaskDetailT["subtasks"][number]) {
@@ -174,7 +179,7 @@ export function TaskDetail({
     tg()?.HapticFeedback?.impactOccurred?.("light");
     const next = s.status === "done" || s.status === "wont_do" ? "todo" : "done";
     patchLocal({ subtasks: (task.subtasks ?? []).map((x) => (x.id === s.id ? { ...x, status: next } : x)) });
-    await patchTask(s.id, { status: next });
+    await patchTask(s.id, { status: next }, { title: s.title, prev: s.status });
     onChanged();
   }
   async function addSubtask() {

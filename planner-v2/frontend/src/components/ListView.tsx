@@ -5,6 +5,7 @@ import { DateSheet, type DateValue } from "./DateSheet";
 import { PriorityPicker, ProjectPickerSheet } from "./pickers";
 import { Inbox } from "../screens/Inbox";
 import { deleteTask, getProjects, getTasks, patchTask } from "../api";
+import { useTaskStatusEvent, withStatus } from "../lib/doneUndo";
 import { clientToday } from "../lib/clientDate";
 import { visibleInAll } from "../lib/taskVisibility";
 import type { ActiveList, Priority, Project, Task } from "../types";
@@ -64,6 +65,7 @@ export function ListView({
   active, reloadKey, onMenu, onInboxChange, onOpenTask,
 }: { active: ActiveList; reloadKey: number; onMenu: () => void; onInboxChange: () => void; onOpenTask?: (t: Task) => void }) {
   const [tasks, setTasks] = useState<Task[]>([]);
+  useTaskStatusEvent((m) => setTasks(withStatus(m))); // «Отменить» у «выполнено» — на месте, без скелетона
   const [byId, setById] = useState<Map<number, Project>>(new Map());
   const [status, setStatus] = useState<"loading" | "error" | "ready">("loading");
   const [picker, setPicker] = useState<BatchPicker>(null);
@@ -106,7 +108,7 @@ export function ListView({
   async function toggle(t: Task) {
     const next = t.status === "done" || t.status === "wont_do" ? "todo" : "done";
     setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, status: next } : x)));
-    try { await patchTask(t.id, { status: next }); } catch { load(); }
+    try { await patchTask(t.id, { status: next }, { title: t.title, prev: t.status }); } catch { load(); }
   }
 
   // ── F2 действия (свайп = одна, batch = набор) ──
@@ -114,7 +116,7 @@ export function ListView({
     tg()?.HapticFeedback?.impactOccurred?.("light");
     const ids = new Set(ts.map((t) => t.id));
     setTasks((prev) => prev.map((x) => (ids.has(x.id) ? { ...x, status: "done" } : x)));
-    try { await Promise.all(ts.map((t) => patchTask(t.id, { status: "done" }))); } catch { load(); }
+    try { await Promise.all(ts.map((t) => patchTask(t.id, { status: "done" }, { title: t.title, prev: t.status }))); } catch { load(); }
   }
   async function doDelete(ts: Task[]) {
     const ids = new Set(ts.map((t) => t.id));

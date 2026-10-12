@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { deleteTask, getMilestones, getProjects, getTasks, getTasksRange, patchTask } from "../api";
 import { useRefreshSignal } from "../lib/refreshSignal";
+import { useTaskStatusEvent, withStatus } from "../lib/doneUndo";
 import { CalendarDays } from "../components/CalendarDays";
 import { CalendarWeek } from "../components/CalendarWeek";
 import { CalendarMonth } from "../components/CalendarMonth";
@@ -47,6 +48,7 @@ export function Calendar({ onOpenDay }: { onOpenDay: (iso: string) => void }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [undated, setUndated] = useState<Task[]>([]);
   const [overdue, setOverdue] = useState<Task[]>([]);
+  useTaskStatusEvent((m) => { setTasks(withStatus(m)); setOverdue(withStatus(m)); }); // «Отменить» у «выполнено»
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [byId, setById] = useState<Map<number, Project>>(new Map());
   const [composer, setComposer] = useState<{ date: string; time: string | null } | null>(null);
@@ -94,7 +96,7 @@ export function Calendar({ onOpenDay }: { onOpenDay: (iso: string) => void }) {
     const next = t.status === "done" ? "todo" : "done";
     setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, status: next } : x)));
     setOverdue((prev) => prev.map((x) => (x.id === t.id ? { ...x, status: next } : x)));
-    await patchTask(t.id, { status: next });
+    await patchTask(t.id, { status: next }, { title: t.title, prev: t.status });
     bump();
   }
 

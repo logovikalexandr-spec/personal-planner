@@ -5,6 +5,7 @@ import { TaskDetail } from "./components/TaskDetail";
 import { QuickAddBar, type QuickManual } from "./components/QuickAddBar";
 import { ListView } from "./components/ListView";
 import { Drawer } from "./components/Drawer";
+import { DoneUndoToast } from "./components/DoneUndoToast";
 import { Today } from "./screens/Today";
 import { Gantt } from "./screens/Gantt";
 import { Calendar } from "./screens/Calendar";
@@ -26,6 +27,7 @@ import { applyTelegramTheme } from "./telegram";
 import { PickerHarness } from "./harness/PickerHarness";
 import { PullToRefresh } from "./components/PullToRefresh";
 import { taskIdFromSearch } from "./lib/taskDeepLink";
+import { installDoneFlushOnHide } from "./lib/doneUndo";
 
 // dev behavior-proof: ?harness=picker рендерит harness вместо App (без сети/tg-auth)
 const HARNESS = typeof location !== "undefined" && location.search.includes("harness=picker");
@@ -144,6 +146,9 @@ function AppMain() {
       if (flushed > 0) bump();
     });
   }, []);
+
+  // «выполнено» ждёт минуту с «Отменить»; свернул или закрыл приложение — уходит сразу (lib/doneUndo, 12.10)
+  useEffect(() => installDoneFlushOnHide(), []);
 
   useEffect(() => {
     if (taskIdFromSearch(window.location.search) == null) return;
@@ -320,6 +325,7 @@ function AppMain() {
         </div>
       )}
       {notice && <div className="app-notice" role="status">{notice}</div>}
+      <DoneUndoToast />
     </div>
   );
 }

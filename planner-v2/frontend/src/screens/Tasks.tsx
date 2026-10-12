@@ -4,6 +4,7 @@ import { TaskListBody } from "../components/TaskListBody";
 import { DateSheet, type DateValue } from "../components/DateSheet";
 import { PriorityPicker, ProjectPickerSheet } from "../components/pickers";
 import { deleteTask, getTasks, patchTask } from "../api";
+import { useTaskStatusEvent, withStatus } from "../lib/doneUndo";
 import type { Priority, Task } from "../types";
 import { tg } from "../telegram";
 
@@ -11,6 +12,7 @@ type BatchPicker = "date" | "project" | "priority" | null;
 
 export function Tasks({ reloadKey, onOpenTask }: { reloadKey: number; onOpenTask?: (t: Task) => void }) {
   const [tasks, setTasks] = useState<Task[]>([]);
+  useTaskStatusEvent((m) => setTasks(withStatus(m))); // «Отменить» у «выполнено»
   const [picker, setPicker] = useState<BatchPicker>(null);
   const [pickTargets, setPickTargets] = useState<Task[]>([]);
 
@@ -22,12 +24,12 @@ export function Tasks({ reloadKey, onOpenTask }: { reloadKey: number; onOpenTask
   }, [reloadKey]);
 
   async function toggle(t: Task) {
-    await patchTask(t.id, { status: t.status === "done" ? "todo" : "done" });
+    await patchTask(t.id, { status: t.status === "done" ? "todo" : "done" }, { title: t.title, prev: t.status });
     await load();
   }
   async function doComplete(ts: Task[]) {
     tg()?.HapticFeedback?.impactOccurred?.("light");
-    await Promise.all(ts.map((t) => patchTask(t.id, { status: "done" })));
+    await Promise.all(ts.map((t) => patchTask(t.id, { status: "done" }, { title: t.title, prev: t.status })));
     await load();
   }
   async function doDelete(ts: Task[]) {

@@ -1,5 +1,6 @@
 import { authHeaders } from "./lib/auth";
 import { clientToday } from "./lib/clientDate";
+import { cancelDone, configureDone, doneLater, type DoneMeta } from "./lib/doneUndo";
 import { taskStatusOutbox } from "./lib/taskStatusOutbox";
 import type {
   AiNote, Attachment, CheckItem, Counts, HabitInput, HabitOut, InboxItem, MetricInput, MetricOut,
@@ -107,34 +108,35 @@ const patchTaskStatusRaw = (id: number, status: string) =>
     keepalive: true,
   });
 
-export const patchTask = (id: number, patch: TaskPatchInput) => {
+configureDone(patchTaskStatusRaw);
+
+// Статус одной задачи. «Выполнено» уходит через минуту с «Отменить» (lib/doneUndo, 12.10) — ответа сервера нет (null);
+// meta — название для «Отменить» и статус до галочки. Снял галочку до отправки — на сервер ничего не идёт.
+export function patchTask(id: number, patch: { status: string }, meta?: DoneMeta): Promise<TaskPatchResult | null>;
+export function patchTask(id: number, patch: TaskPatchInput): Promise<TaskPatchResult>;
+export function patchTask(id: number, patch: TaskPatchInput, meta?: DoneMeta): Promise<TaskPatchResult | null> {
   const keys = Object.keys(patch);
   if (keys.length === 1 && keys[0] === "status" && typeof patch.status === "string") {
+    if (patch.status === "done") return doneLater(id, meta);
+    if (cancelDone(id) === patch.status) return Promise.resolve(null);
     return taskStatusOutbox.send(id, patch.status, patchTaskStatusRaw);
   }
   return req<TaskPatchResult>(`/api/tasks/${id}`, {
     method: "PATCH",
     body: JSON.stringify(patch),
   });
-};
+}
 
+// Старт приложения: всё недошедшее — сразу, и отложенное «выполнено» (приложение закрыли — значит, не передумал).
 export const flushPendingTaskStatuses = () =>
-  taskStatusOutbox.flush((id, status) => patchTaskStatusRaw(id, status));
+  taskStatusOutbox.flush((id, status) => patchTaskStatusRaw(id, status), { all: true });
 
 // Волна 2 §2: GET /tasks/{id} → TaskDetail (checkitems + reminders + subtasks + progress).
 export const getTaskDetail = (id: number) => req<TaskDetail>(`/api/tasks/${id}`);
 
-// Волна 2 §2: при status:'done' + recurrence_json сервис генерирует следующий экземпляр → {task, next_task?}.
-export const completeTask = (id: number) =>
-  taskStatusOutbox.send(
-    id,
-    "done",
-    (taskId, status) => req<{ task: Task; next_task?: Task | null }>(`/api/tasks/${taskId}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-      keepalive: true,
-    }),
-  );
+// Волна 2 §2: при status:'done' + recurrence_json сервис генерирует следующий экземпляр — после отправки «выполнено»
+// (через минуту, lib/doneUndo).
+export const completeTask = (id: number, meta?: DoneMeta) => doneLater(id, meta);
 
 export const deleteTask = (id: number) => reqVoid(`/api/tasks/${id}`, { method: "DELETE" });
 
