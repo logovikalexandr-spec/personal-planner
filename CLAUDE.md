@@ -74,7 +74,7 @@ personal-planner/
 9. **Lazy load.** Атомарно по wikilinks, не целые домены.
 10. **Язык — русский.** Код и идентификаторы — английский. Документация — кириллица.
 
-## 6. ФАКТЫ (0 обновлений)
+## 6. ФАКТЫ (1 обновление)
 
 - **Владелец:** один пользователь (allow-list по `OWNER_TELEGRAM_ID`). Single-user.
 - **Активный код:** `planner-v2/`. Бот: aiogram 3, Mini App открывается из бота.
@@ -82,7 +82,7 @@ personal-planner/
 - **Стек frontend:** React 18 · Vite 5 · TypeScript · @dnd-kit · Telegram Web App SDK.
 - **Дизайн:** тёмный onyx (#0F0F11), 1 акцент ember (#EE8A3C), Geist/Geist Mono. → `planner-v2/DESIGN.md`.
 - **IA (5 табов):** Сегодня (гибрид) · Календарь · Списки · Цели · Трекинг.
-- **Prod:** `https://planner.188.245.42.4.nip.io/app/` (Hetzner; **nip.io**, НЕ sslip.io — у sslip серта нет, TLS-ошибка). Общий `ledger-caddy` (80/443) → `planner-api:8000`; `planner-api`+`planner-bot` на образе `planner-app:latest`, сеть `planner-v2_planner_net`. Прод-исходники: `root@188.245.42.4:/root/planner-v2-src`. **Деплой:** `rsync planner-v2/frontend/ → сервер` → `cd /root/planner-v2-src/planner-v2 && docker compose -f docker-compose.prod.yml build && up -d`. Health (снаружи, хайрпин с сервера не работает): `curl https://planner.188.245.42.4.nip.io/api/health` → 200.
+- **Prod:** `https://planner.188.245.42.4.nip.io/app/` (Hetzner; **nip.io**, НЕ sslip.io — у sslip серта нет, TLS-ошибка). Общий `ledger-caddy` (80/443) → `planner-api:8000`; `planner-api`+`planner-bot` на образе `planner-app:latest`, сеть `planner-v2_planner_net`. Прод-исходники: `root@188.245.42.4:/root/planner-v2-src`. **Деплой (12.10):** фронт собирать ЛОКАЛЬНО (`npm run build` в `planner-v2/frontend`) → на сервер только `dist/` → тонкий образ `FROM planner-app:latest` с заменой `/app/frontend/dist` → `up -d`; бэкенд — тем же тонким образом. Полный `docker compose build` на сервере НЕ запускать: сервер 2 ядра, 3,8 ГБ без подкачки — 12.10 трэшинг, load 85, health молчал ~5 мин. Перед любой сборкой на сервере — `free -m`. Порядок и откат — `memory/project-state.md`. Health (снаружи, хайрпин с сервера не работает): `curl https://planner.188.245.42.4.nip.io/api/health` → 200.
 - **Процесс:** agent-team по волнам (Workflow), ростер в `planner-v2/.claude/`. → `planner-v2/.claude/TEAM.md`.
 
 Полные правила и философия — `инструкции.md`.
