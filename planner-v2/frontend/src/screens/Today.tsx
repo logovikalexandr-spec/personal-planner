@@ -4,8 +4,10 @@ import { useTaskStatusEvent, withStatus } from "../lib/doneUndo";
 import { DayTimeline, priorityColor } from "../components/DayTimeline";
 import { TaskItem } from "../components/TaskItem";
 import { QuickAddBar } from "../components/QuickAddBar";
-import { IcoBack, IcoChevron, IcoInbox, IcoMenu, IcoCalendar2, IcoChevronDown } from "../components/icons";
+import { IcoBack, IcoChevron, IcoInbox, IcoMenu, IcoCalendar2, IcoChevronDown, IcoToday } from "../components/icons";
 import { DateJumpSheet } from "../components/DateJumpSheet";
+import { OwnerFilter } from "../components/OwnerFilter";
+import { isAlexTask, loadOwnerFilter, ownerCounts, ownerMatch, saveOwnerFilter, type OwnerFilter as Owner } from "../lib/owner";
 import { createTask, getDayTasks, getProjects, getTasks, patchTask } from "../api";
 import { createPayload } from "../lib/timelineLayout";
 import { groupByProject } from "../lib/groupByProject";
@@ -24,6 +26,7 @@ import type { Project, Task } from "../types";
 type Draft = { startMin: number; endMin: number; title: string; state: "editing" | "saving" | "error" };
 
 const FMT = new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+const FMT_SHORT = new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", month: "short" });
 
 function localToday(): string {
   const d = new Date();
@@ -43,6 +46,7 @@ type LoadState = "loading" | "error" | "ready";
 
 export function Today({
   reloadKey, hidden = false, onOpenTask, view, onViewChange, onOpenInbox, onQuickAdd, inboxCount, onOpenDrawer, gotoDay,
+  ownerLook = 1,
 }: {
   reloadKey: number;
   /** Экран скрыт (keep-alive: App рендерит через .screen-host[hidden]). Сигнал для авто-коммита черновика (E9). */
@@ -57,6 +61,9 @@ export function Today({
   onOpenDrawer: () => void;
   /** Внешний переход на дату (тап дня в Календаре «Дни»). nonce = повторный тап той же даты. */
   gotoDay?: { iso: string; n: number } | null;
+  /** Где сегменты «Все · Мне · AURA» (12.10, вместо «Сейчас»): 1 — строкой под датой, 2 — в строке даты,
+   *  3 — в строке заголовка. Временно — до выбора владельца по превью preview-today-owner-mock.html. */
+  ownerLook?: 1 | 2 | 3;
 }) {
   // Выбранный день таба «Задачи» (T1): по умолчанию сегодня; свайп/датапикер двигают.
   const [selectedISO, setSelectedISO] = useState(localToday);
@@ -70,6 +77,9 @@ export function Today({
   const [tasks, setTasks] = useState<Task[]>([]);
   const [overdue, setOverdue] = useState<Task[]>([]);
   const [byId, setById] = useState<Map<number, Project>>(new Map());
+  // «Все · Мне · AURA» (12.10, вместо «Сейчас»): чьи задачи на таймлайне и в списке; выбор общий со «Списками»
+  const [owner, setOwner] = useState<Owner>(loadOwnerFilter);
+  const pickOwner = (f: Owner) => { setOwner(f); saveOwnerFilter(f); };
   const [state, setState] = useState<LoadState>("loading");
   const [showDone, setShowDone] = useState(false);
   const [showOverdue, setShowOverdue] = useState(false); // «Просрочено» под шторкой (свёрнуто по умолчанию)
@@ -287,19 +297,23 @@ export function Today({
 
   // многодневный спан (end_date > due_date) показываем чипом в all-day, не блоком в одном дне
   const isMultiDay = (t: Task) => !!t.end_date && !!t.due_date && t.end_date !== t.due_date;
-  const timed = useMemo(() => tasks.filter((t) => t.due_time && !isMultiDay(t)), [tasks]);
+  const counts = useMemo(() => ownerCounts(tasks), [tasks]);
+  const segShown = !(counts.alex === 0 && owner === "all"); // как OwnerFilter: нет задач AURA — сегментов нет
+  const shown = useMemo(() => tasks.filter((t) => ownerMatch(t, owner)), [tasks, owner]);
+  const overdueShown = useMemo(() => overdue.filter((t) => ownerMatch(t, owner)), [overdue, owner]);
+  const timed = useMemo(() => shown.filter((t) => t.due_time && !isMultiDay(t)), [shown]);
   // all-day = без времени ИЛИ многодневный; открытые (не done/wont_do).
   // Порядок = как в смарт-списках/шторке: проект (порядок шторки) → приоритет ↓ → дата/время (общий источник).
   const allday = useMemo(
     () =>
-      tasks
+      shown
         .filter((t) => (!t.due_time || isMultiDay(t)) && t.status !== "done" && t.status !== "wont_do")
         .sort(cmpTaskGrouped(projectRankMap(byId))),
-    [tasks, byId],
+    [shown, byId],
   );
   const closed = useMemo(
-    () => tasks.filter((t) => t.status === "done" || t.status === "wont_do"),
-    [tasks],
+    () => shown.filter((t) => t.status === "done" || t.status === "wont_do"),
+    [shown],
   );
 
   // Раскрытие/сворачивание all-day меняет высоту шапки → таймлайн (GPU-clip фикс-высоты от rect.top)
@@ -339,13 +353,14 @@ export function Today({
     return () => window.clearInterval(id);
   }, [selectedISO]);
 
-  // «Сегодня» в шапке: не на сегодня → прыжок на сегодня; уже сегодня → скролл к now.
+  // «Сегодня» в шапке: не на сегодня → прыжок на сегодня (на сегодня — now-линия сама при показе таба; кнопку
+  // «Сейчас» заменили сегменты «Все · Мне · AURA», 12.10).
   const goToday = useCallback(() => {
     if (selectedISO !== localToday()) setSelectedISO(localToday());
     else jumpNow();
   }, [selectedISO, jumpNow]);
 
-  // Смена дня — через датапикер (кнопка даты) и «Сегодня»/«Сейчас». Свайп ◀▶ убран
+  // Смена дня — через датапикер (кнопка даты) и «Сегодня». Свайп ◀▶ убран
   // (был ненадёжен, конфликтовал с жестами блоков/скролла).
 
   const renderList = (items: Task[]) => (
@@ -387,16 +402,22 @@ export function Today({
               <div className="t1-hero-top">
                 <button className="t1-burger" data-testid="btn-burger" onClick={onOpenDrawer} aria-label="Проекты"><IcoMenu /></button>
                 <h1>Задачи</h1>
+                {ownerLook === 3 && <OwnerFilter value={owner} onChange={pickOwner} counts={counts} compact />}
               </div>
             </div>
             <div className="t1-daterow">
               <button className="t1-datebtn" data-testid="btn-date" onClick={() => setPickerOpen(true)}>
                 <IcoCalendar2 />
-                <span style={{ textTransform: "capitalize" }}>{FMT.format(new Date(selectedISO + "T00:00:00"))}</span>
+                <span style={{ textTransform: "capitalize" }}>
+                  {(ownerLook === 2 && segShown ? FMT_SHORT : FMT)
+                    .format(new Date(selectedISO + "T00:00:00"))}
+                </span>
                 <span className="chev"><IcoChevronDown /></span>
               </button>
-              {!isToday && <button className="t1-jump" data-testid="btn-today-jump" onClick={goToday}>Сегодня</button>}
-              {isToday && <button className="t1-jump" data-testid="btn-today-jump" onClick={jumpNow}>Сейчас</button>}
+              {!isToday && (ownerLook === 2 && segShown
+                ? <button className="t1-jump t1-jump-ico" data-testid="btn-today-jump" onClick={goToday} aria-label="Сегодня"><IcoToday /></button>
+                : <button className="t1-jump" data-testid="btn-today-jump" onClick={goToday}>Сегодня</button>)}
+              {ownerLook === 2 && <OwnerFilter value={owner} onChange={pickOwner} counts={counts} compact showCounts={false} />}
               {pickerOpen && (
                 <DateJumpSheet
                   initial={selectedISO}
@@ -405,13 +426,16 @@ export function Today({
                 />
               )}
             </div>
-            {tasks.length > 0 && (
+            {ownerLook === 1 && (
+              <div className="t1-owner"><OwnerFilter value={owner} onChange={pickOwner} counts={counts} /></div>
+            )}
+            {shown.length > 0 && (
               <div
                 className="today-summary"
                 data-testid="text-summary"
                 aria-hidden={headerCollapsed}
               >
-                {tasks.length} задач · {closed.length} закрыто
+                {shown.length} задач · {closed.length} закрыто
               </div>
             )}
           </div>
@@ -450,7 +474,8 @@ export function Today({
                         }}
                         onClick={() => onOpenTask?.(t)}
                       >
-                        {t.title}
+                        <span className="cal-chip-t">{t.title}</span>
+                        {isAlexTask(t) && <span className="own-pill own-pill-xs mono" aria-label="Делает AURA">AURA</span>}
                       </button>
                     );
                   })}
@@ -498,7 +523,7 @@ export function Today({
   }
 
   // ── вид «Задачи» (гибрид-список) ────────────────────────────────────────
-  const nothing = overdue.length === 0 && allday.length === 0 && closed.length === 0;
+  const nothing = overdueShown.length === 0 && allday.length === 0 && closed.length === 0;
   return (
     <div className="screen today">
       <div className="today-head">
@@ -507,6 +532,7 @@ export function Today({
             <IcoBack /><span>Таймлайн</span>
           </button>
           <h1 style={{ marginTop: "var(--s2)" }}>Сегодня</h1>
+          <div className="t1-owner"><OwnerFilter value={owner} onChange={pickOwner} counts={counts} /></div>
         </div>
       </div>
 
@@ -525,14 +551,14 @@ export function Today({
               <QuickAddBar onAdd={onQuickAdd} placeholder="Новая задача на сегодня…" />
             </div>
 
-            {overdue.length > 0 && (
+            {overdueShown.length > 0 && (
               <>
                 <button className="section-label section-overdue section-toggle" data-testid="overdue-toggle"
                   onClick={() => setShowOverdue((v) => !v)}>
-                  <span>Просрочено · {overdue.length}</span>
+                  <span>Просрочено · {overdueShown.length}</span>
                   <span className={`tree-chev ${showOverdue ? "open" : ""}`}><IcoChevron /></span>
                 </button>
-                {showOverdue && groupByProject(overdue, byId).map((g) => (
+                {showOverdue && groupByProject(overdueShown, byId).map((g) => (
                   <div key={g.project?.id ?? "none"} data-testid="overdue-group">
                     <div className="section-sublabel">
                       <span>{g.project ? `${g.project.icon ? g.project.icon + " " : ""}${g.project.name}` : "Без проекта"}</span>

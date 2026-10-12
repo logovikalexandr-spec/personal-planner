@@ -17,6 +17,12 @@ export function loadOwnerFilter(): OwnerFilter {
     return v === "mine" || v === "alex" ? v : "all";
   } catch { return "all"; }
 }
+/** Счёт открытых по владельцу — для сегментов (закрытые и «не буду делать» не считаются). */
+export function ownerCounts(tasks: Task[]): Record<OwnerFilter, number> {
+  const open = tasks.filter((t) => t.status !== "done" && t.status !== "wont_do");
+  const alex = open.filter(isAlexTask).length;
+  return { all: open.length, mine: open.length - alex, alex };
+}
 export function saveOwnerFilter(f: OwnerFilter) {
   try { localStorage.setItem(KEY, f); } catch { /* приватный режим — фильтр живёт до перезагрузки */ }
 }

@@ -96,9 +96,11 @@ test("T1·B — тап дня применяет сразу (пикер закр
   await expect(page.getByTestId("btn-date")).toContainText("4");    // чип = новый день (месяц зависит от текущей даты)
 });
 
-test("A3 — на сегодня показан jump «Сейчас»", async ({ page }) => {
+test("A3 — на сегодня «Сейчас» нет (12.10: вместо неё «Все · Мне · AURA»; в дне без задач AURA — ни того, ни другого)", async ({ page }) => {
   await page.goto(FULL);
-  await expect(page.getByTestId("btn-today-jump")).toHaveText("Сейчас");
+  await expect(page.getByTestId("btn-date")).toBeVisible();
+  await expect(page.getByTestId("btn-today-jump")).toHaveCount(0);
+  await expect(page.getByTestId("owner-seg")).toHaveCount(0);
 });
 
 test("A4 — саммари показывает счёт задач", async ({ page }) => {

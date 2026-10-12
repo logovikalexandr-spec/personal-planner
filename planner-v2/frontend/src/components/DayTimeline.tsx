@@ -5,6 +5,7 @@ import { shouldShowImpact } from "../lib/impact";
 import { stageColor } from "../lib/stage";
 import { priorityColor } from "../lib/projectColor";
 import type { Project, Task } from "../types";
+import { isAlexTask } from "../lib/owner";
 import {
   HOUR_H, STEP_MIN, PX_PER_MIN, DAY_END, MIN_BLOCK_PX,
   parseMin, hhmm, clamp, snap15, layoutColumns,
@@ -612,7 +613,10 @@ export const DayTimeline = memo(function DayTimeline({
                 onPointerUp={enabled ? onDragUp : undefined}
                 onPointerCancel={enabled ? onDragUp : undefined}
               >
-                <div className="bt">{proj?.icon ? `${proj.icon} ` : ""}{t.title}</div>
+                <div className="bt-row">
+                  <div className="bt">{proj?.icon ? `${proj.icon} ` : ""}{t.title}</div>
+                  {isAlexTask(t) && <span className="own-pill own-pill-xs mono" aria-label="Делает AURA">AURA</span>}
+                </div>
                 <div className="bm">
                   <span>{hhmm(labelStart)}–{hhmm(labelEnd)}</span>
                   {t.stage_label ? (

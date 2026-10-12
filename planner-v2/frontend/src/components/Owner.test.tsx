@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { Task } from "../types";
 import { TaskItem } from "./TaskItem";
 import { OwnerFilter } from "./OwnerFilter";
-import { isAlexTask, loadOwnerFilter, ownerMatch, saveOwnerFilter } from "../lib/owner";
+import { DayTimeline } from "./DayTimeline";
+import { isAlexTask, loadOwnerFilter, ownerCounts, ownerMatch, saveOwnerFilter } from "../lib/owner";
 
-// Чьи задачи (11.10, вариант 2): метка «ALEX» — делает ALEX; пилюля в строке, сегменты «Все · Мои · ALEX».
+// Чьи задачи (11.10, вариант 2): метка «ALEX» — делает ALEX; пилюля в строке, сегменты «Все · Мне · AURA» (12.10 — «Мне»).
 const base: Task = {
   id: 1, title: "Задача", project_id: 25, priority: "none", status: "todo",
   due_date: null, due_time: null, end_date: null, end_time: null, has_reminders: false,
@@ -54,12 +55,12 @@ describe("пилюля «ALEX» в строке", () => {
   });
 });
 
-describe("сегменты «Все · Мои · ALEX»", () => {
+describe("сегменты «Все · Мне · AURA»", () => {
   it("счёт и выбор", () => {
     const pick = vi.fn();
     render(<OwnerFilter value="all" onChange={pick} counts={{ all: 6, mine: 4, alex: 2 }} />);
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Все6", "Мои4", "AURA2"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["Все6", "Мне4", "AURA2"]);
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
     fireEvent.click(tabs[2]);
     expect(pick).toHaveBeenCalledWith("alex");
@@ -69,5 +70,24 @@ describe("сегменты «Все · Мои · ALEX»", () => {
     expect(container.firstChild).toBeNull();
     rerender(<OwnerFilter value="alex" onChange={() => {}} counts={{ all: 3, mine: 3, alex: 0 }} />);
     expect(screen.getAllByRole("tab")).toHaveLength(3);
+  });
+});
+
+describe("«Задачи» (12.10): узкие сегменты, счёт, пилюля на таймлайне", () => {
+  it("узкие без счёта — только слова; счёт — по открытым, закрытые и «не буду делать» не считаются", () => {
+    const { container } = render(<OwnerFilter value="mine" onChange={() => {}} counts={{ all: 3, mine: 1, alex: 2 }} compact showCounts={false} />);
+    expect(container.querySelector(".owner-seg.compact")).not.toBeNull();
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Все", "Мне", "AURA"]);
+    expect(ownerCounts([base, alex, { ...alex, id: 4, status: "done" }, { ...base, id: 5, status: "wont_do" }]))
+      .toEqual({ all: 2, mine: 1, alex: 1 });
+  });
+  it("блок таймлайна: у задачи AURA пилюля, у твоей — нет", () => {
+    const timed = (t: Task, h: string): Task => ({ ...t, due_date: "2026-10-12", due_time: `${h}:00:00`, end_time: `${h}:45:00` });
+    const { container } = render(<DayTimeline tasks={[timed(base, "09"), timed(alex, "11")]} byId={new Map()} isToday={false} onToggle={() => {}} />);
+    const blocks = [...container.querySelectorAll(".cal-block")];
+    expect(blocks).toHaveLength(2);
+    const pillOf = (title: string) => blocks.find((b) => b.querySelector(".bt")?.textContent === title)?.querySelector(".own-pill");
+    expect(pillOf("Задача ALEX")?.textContent).toBe("AURA");
+    expect(pillOf("Задача")).toBeNull();
   });
 });

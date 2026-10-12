@@ -97,6 +97,23 @@ input, textarea, [contenteditable="true"] {
 }
 .owner-seg-btn.active { background: var(--surface); color: var(--accent); }
 .owner-seg-btn:active { transform: scale(0.97); }
+/* «Задачи» (12.10): сегменты вместо «Сейчас» — строкой под датой (t1-owner) или узкие в строке шапки (compact) */
+.t1-owner { margin-top: var(--s2); }
+.t1-datebtn span { white-space: nowrap; }
+.t1-jump-ico { padding: 0; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+.t1-jump-ico svg { flex: 0 0 16px; width: 16px; min-width: 16px; height: 16px; }
+.t1-daterow:has(.owner-seg.compact) .t1-jump { margin-left: auto; }
+.t1-owner .owner-seg { margin-bottom: 0; }
+.owner-seg.compact { display: inline-grid; grid-template-columns: repeat(3, auto); margin: 0; flex: 0 0 auto; }
+.owner-seg.compact .owner-seg-btn { min-height: 30px; padding: 0 10px; font-size: 13px; }
+.owner-seg.compact .owner-cnt { margin-left: 4px; font-size: 11px; }
+.t1-hero-top .owner-seg.compact { margin-left: auto; }
+/* пилюля AURA в блоке таймлайна и в чипе «весь день»: справа от названия, название режется многоточием */
+.own-pill-xs { margin-left: 0; padding: 1px 5px; font-size: 9.5px; line-height: 1.3; }
+.bt-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bt-row .bt { flex: 0 1 auto; min-width: 0; }
+.cal-chip-t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cal-chip .own-pill-xs { flex: 0 0 auto; }
 /* просроченные карточки в Ретро — компактнее и пропорциональнее (scoped, глобальный TaskItem не трогаем) */
 .retro-od .task-row { min-height: 0; padding: 10px 12px; gap: 10px; align-items: flex-start; }
 .retro-od .checkbox { width: 20px; height: 20px; margin-top: 1px; }
