@@ -1,5 +1,6 @@
-// Облик AURA (редизайн 14.10): Planner — в одной семье с приложением AURA. Три варианта «Задач» до выбора
-// Александра: ?skin=1|2|3 на стенде (preview-app-mock); без параметра — прежний облик, прод не меняется.
+// Облик AURA (редизайн 14.10): Planner — в одной семье с приложением AURA. Выбран вид 2 «Бенто» (варианты 1 и 3 — в git,
+// 1eee71f); в проде он включён всегда (applyDefaultSkin). Стенды: ?skin=2 (preview-app-mock), без параметра — прежний
+// облик, на нём эталоны e2e.
 export type Skin = "1" | "2" | "3";
 
 const KEY = "planner.skin";
@@ -18,4 +19,18 @@ export function applySkinFromUrl(): void {
   const s = sessionStorage.getItem(KEY);
   if (s && SKINS.includes(s)) document.documentElement.dataset.skin = s;
   else delete document.documentElement.dataset.skin;
+}
+
+/** Прод (main.tsx): облик AURA «Бенто» включён всегда (Александр 14.10: «все нравится, выкладывай»).
+ *  ?skin=0 — прежний облик на эту вкладку (запасной выход), ?skin=2 — снова AURA. Стенды зовут applySkinFromUrl. */
+export function applyDefaultSkin(): void {
+  let off = false;
+  try {
+    const q = new URLSearchParams(location.search).get("skin");
+    if (q === "0") sessionStorage.setItem(KEY, "0");
+    else if (q) sessionStorage.removeItem(KEY);
+    off = sessionStorage.getItem(KEY) === "0";
+  } catch { /* private mode: облик включён */ }
+  if (off) delete document.documentElement.dataset.skin;
+  else document.documentElement.dataset.skin = "2";
 }
