@@ -2128,42 +2128,27 @@ body.wl-active .fab { display: none; }
   src: url("./assets/fonts/Geologica-300-cyrillic.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 @font-face { font-family: "Geologica"; font-style: normal; font-weight: 300; font-display: swap;
   src: url("./assets/fonts/Geologica-300-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+/* Смысловые цвета Planner облик не трогает (Александр 14.10: «у нас для всего есть свои цвета если они связаны с
+   обозначением»): приоритеты, «сделано», «сейчас», этапы, просрочка — прежние --accent/--danger/--blue/--success. */
 html[data-skin] {
   --bg: #03040b;            /* земля AURA */
   --surface: #121219;
   --surface-2: #1b1b24;
   --text: #F3F1FF;
   --text-muted: #9C9AB4;
-  --accent: #8B5CF6;        /* фиолет — сам AURA; белый текст на нём — как в бейджах AURA */
-  --accent-contrast: #ffffff;
-  --accent-soft: rgba(139, 92, 246, 0.18);
-  --danger: #FF6B6B;
-  --warning: #FFB547;
-  --blue: #7C96FF;
-  --success: #4ADE80;
   --border: rgba(255, 255, 255, 0.07);
   --ring-track: rgba(255, 255, 255, 0.08);
   --font: "Geologica", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "Geologica", -apple-system, system-ui, sans-serif;
-  /* AURA: чернила, свет, статусы (el/elements.css, el/oc.css) */
+  /* AURA: чернила и свет (el/elements.css); смысловые цвета — Planner, выше */
   --aura-ink: #F3F1FF;
   --aura-ink-dark: #0b0b12;
   --aura-dim: rgba(222, 220, 255, 0.58);
   --aura-faint: rgba(208, 204, 255, 0.42);
   --aura-lav: #CDBBFF;
-  --aura-warm: #FFC37A;
-  --aura-pink: #FF6FA8;
-  --aura-rose: #FF4D6D;
-  --aura-violet: #A855F7;
-  --aura-cobalt: #7C96FF;
-  --aura-cyan: #7FD6FF;
-  --aura-late: #FF5E57;
-  --aura-amber: #FFB547;
-  --aura-ok: #4ADE80;
   --aura-ease: cubic-bezier(.22, 1, .36, 1);
   --aura-spring: cubic-bezier(.3, 1.35, .6, 1);
-  /* по месту: доля прошедшего у идущего блока, доля кольца, ступень входа */
-  --elapsed: 0%;
+  /* по месту: доля кольца, ступень входа */
   --p: 0;
   --i: 0;
   --aura-sweep: 0deg;

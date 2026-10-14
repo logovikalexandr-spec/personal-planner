@@ -337,9 +337,9 @@ export function Today({
                 {shown.length} задач · {closed.length} закрыто
               </div>
             )}
-            {/* облик AURA (редизайн 14.10, ?skin=1|2|3): герой дня — то же, что сводка, только крупно; без облика его нет */}
+            {/* облик AURA (редизайн 14.10, «Бенто»): плитки дня — то же, что сводка, только крупно; без облика их нет */}
             {skin && state === "ready" && (
-              <TodayHero skin={skin} iso={iso} isToday={isToday} shown={shown} closed={closed} timed={timed}
+              <TodayHero iso={iso} isToday={isToday} shown={shown} closed={closed} timed={timed}
                 overdue={overdueShown} onOpenTask={onOpenTask} />
             )}
           </div>
@@ -348,7 +348,8 @@ export function Today({
               <div className="cal-allday today-pad">
                 <div className="cal-allday-label">
                   <span>весь<br />день</span>
-                  {allday.length > 2 && (
+                  {/* в облике AURA «весь день» — одна строка вбок со всеми задачами: свёртка до двух не нужна */}
+                  {!skin && allday.length > 2 && (
                     <button
                       className="cal-allday-toggle"
                       data-testid="btn-allday-toggle"
@@ -361,7 +362,7 @@ export function Today({
                   )}
                 </div>
                 <div className="cal-allday-chips">
-                  {(alldayExpanded ? allday : allday.slice(0, 2)).map((t) => {
+                  {(alldayExpanded || skin ? allday : allday.slice(0, 2)).map((t) => {
                     const c = resolveColor(t.project_id, byId);
                     return (
                       <button
