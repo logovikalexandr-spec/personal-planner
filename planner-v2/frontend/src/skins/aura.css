@@ -734,6 +734,22 @@ html[data-skin] .sheet .picker-check { color: var(--aura-ink); font-weight: 400;
 html[data-skin] .sheet .menu-item .drawer-count { font-family: var(--font); font-size: 14px; font-weight: 300; color: var(--aura-faint); font-variant-numeric: tabular-nums; }
 html[data-skin] .sheet .tree-chev { color: var(--aura-faint); }
 html[data-skin] .sheet :is(.picker-add, .picker-add .drawer-ico) { color: var(--aura-dim); }
+/* выбор проекта — строки как в шторке (Александр 14.10: «проекты … не обозначены эмодзи как в шторке»): каретка слева,
+   эмодзи на свечении цвета проекта (нет эмодзи — 📁, как в шторке), линии уровней, число открытых; без кольца статуса —
+   выбор, не обзор */
+html[data-skin] .sheet:has(.pk-row) { gap: 0; }   /* строки плотно, как в шторке: линии дерева без разрывов, без зазора листа 12 px */
+html[data-skin] .sheet .pk-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0; padding: 4px 12px 4px 0; }
+html[data-skin] .sheet .pk-row:not([data-depth="0"]) { min-height: 46px; }
+html[data-skin] .sheet .pk-row:not([data-depth="0"]) .pdw-caret { width: 16px; }
+html[data-skin] .sheet .pk-row .pdw-caret { margin-left: 4px; }
+html[data-skin] .sheet .pk-emo { flex: none; width: 34px; height: 34px; font-size: 17px; }
+html[data-skin] .sheet .pk-row:not([data-depth="0"]) .pk-emo { width: 28px; height: 28px; font-size: 14px; }
+html[data-skin] .sheet .pk-name {
+  flex: 1; min-width: 0; text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  overflow-wrap: anywhere; line-height: 1.22;
+}
+html[data-skin] .sheet .pk-row:not([data-depth="0"]) .pk-name { font-size: 15.5px; color: rgba(243, 241, 255, 0.84); }
+html[data-skin] .sheet .pk-row .picker-check { flex: none; width: 16px; text-align: center; }
 /* вкладки листа — капсула, выбранная — светлая пилюля (как капсулы экранов) */
 html[data-skin] .sheet .seg {
   border-radius: 22px; padding: 4px; gap: 2px; background: rgba(255, 255, 255, 0.05);

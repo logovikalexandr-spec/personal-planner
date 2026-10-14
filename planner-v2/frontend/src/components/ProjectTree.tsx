@@ -30,8 +30,8 @@ function Icon({ p }: { p: Project }) {
 
 /* ── облик AURA: строка как в шторке «Жизни» (mobile/src/variants/a/el/lifedrawer.js) — каретка слева, кольцо статуса
    вокруг значка, имя и подпись (шанс цели, срок, просрочено), число открытых; линии дерева — по уровням ── */
-const AURA_STEP = 36;       // отступ уровня, px
-const AURA_LINE = 10;       // линия уровня — левее начала строки ребёнка
+export const AURA_STEP = 36;       // отступ уровня, px
+export const AURA_LINE = 10;       // линия уровня — левее начала строки ребёнка
 const FALLBACK = "var(--text-muted)";   // у проекта и предков нет цвета
 const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 const dmy = (iso: string) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso); return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]}` : ""; };
@@ -71,7 +71,7 @@ function subLine(p: Project, h: ProjectHealth | undefined, today: string): JSX.E
 }
 
 /** Линии дерева: last — последний ребёнок у родителя (└), rails[k] — линия уровня k+1 идёт дальше вниз. */
-function treeGuides(flat: FlatProject[]): { last: boolean; rails: boolean[] }[] {
+export function treeGuides(flat: FlatProject[]): { last: boolean; rails: boolean[] }[] {
   const lastAt = new Map<number | null, number>();
   flat.forEach((p, i) => lastAt.set(p.parent_id ?? null, i));
   const stack: boolean[] = [];
@@ -85,7 +85,7 @@ function treeGuides(flat: FlatProject[]): { last: boolean; rails: boolean[] }[] 
 }
 
 /** Цвет проекта: свой, иначе родителя (как в шторке «Жизни»). */
-function colorMap(projects: Project[]): Map<number, string> {
+export function colorMap(projects: Project[]): Map<number, string> {
   const byId = new Map(projects.map((p) => [p.id, p]));
   const out = new Map<number, string>();
   for (const p of projects) {

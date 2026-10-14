@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createProject, createTag, getProjects, getTags } from "../api";
-import { childCountMap, flatten, indentFor, subtreeCountMap } from "../lib/projectTree";
+import { childCountMap, flatten, indentFor, MAX_DEPTH, subtreeCountMap } from "../lib/projectTree";
+import { currentSkin } from "../lib/skin";
 import type { Priority, Project, Tag } from "../types";
 import { Sheet } from "./Sheet";
 import { IcoChevron } from "./icons";
 import { ProjectSheet, type ProjectFormValue } from "./ProjectSheet";
+import { AURA_LINE, AURA_STEP, colorMap, treeGuides } from "./ProjectTree";
 
 // Приоритет (решение владельца 2026-06-20): high=красный, medium=оранжевый(ember), low=синий, none=steel.
 export const PRIORITY_COLOR: Record<Priority, string> = {
@@ -141,6 +143,11 @@ export function ProjectPickerSheet(props: ProjectPickerSheetProps) {
   const childCount = useMemo(() => childCountMap(projects), [projects]);
   const subtreeCount = useMemo(() => subtreeCountMap(projects), [projects]);
   const rows = flatten(projects, { expanded });
+  // облик AURA: строки как в шторке (Александр 14.10: «проекты … не обозначены эмодзи как в шторке») — эмодзи на свечении
+  // цвета проекта, каретка слева, линии дерева; без облика — прежние строки
+  const [aura] = useState(() => currentSkin() != null);
+  const colors = useMemo(() => (aura ? colorMap(projects) : null), [aura, projects]);
+  const guides = aura ? treeGuides(rows) : null;
 
   function retry() {
     if (controlled) onRetry?.();
@@ -182,6 +189,48 @@ export function ProjectPickerSheet(props: ProjectPickerSheetProps) {
           </div>
         ) : (
           <>
+            {aura && (
+              <>
+                <button className={`menu-item picker-row pk-row ${isPicked(null) ? "selected" : ""}`} data-depth={0}
+                  style={{ ["--c" as string]: "var(--aura-lav)" }} onClick={() => choose(null)}>
+                  <i className="pdw-caret" />
+                  <span className="pdw-emo pk-emo"><i className="pdw-glow" /><span>📥</span></span>
+                  <span className="pk-name">Входящие</span>
+                  {isPicked(null) && <span className="picker-check">✓</span>}
+                </button>
+                {rows.map((p, i) => {
+                  const d = Math.min(p.depth, MAX_DEPTH);
+                  const hasChildren = (childCount.get(p.id) ?? 0) > 0;
+                  const cnt = subtreeCount.get(p.id) ?? 0;
+                  const open = expanded.has(p.id);
+                  const g = guides![i];
+                  return (
+                    <button
+                      key={p.id}
+                      className={`menu-item picker-row pk-row ${isPicked(p.id) ? "selected" : ""}`}
+                      data-depth={d}
+                      style={{ paddingLeft: d * AURA_STEP, ["--c" as string]: colors!.get(p.id) }}
+                      onClick={() => choose(p.id)}
+                    >
+                      {g.rails.map((on, k) => (on ? <i key={k} className="pdw-rail" style={{ left: (k + 1) * AURA_STEP - AURA_LINE }} /> : null))}
+                      {d > 0 && <i className={`pdw-elbow ${g.last ? "last" : ""}`} style={{ left: d * AURA_STEP - AURA_LINE }} />}
+                      {hasChildren ? (
+                        <span role="button" className="pdw-caret" aria-expanded={open} aria-label={`${open ? "Свернуть" : "Развернуть"} ${p.name}`}
+                          onClick={(e) => { e.stopPropagation(); toggle(p.id); }}>
+                          <IcoChevron />
+                        </span>
+                      ) : <i className="pdw-caret" />}
+                      <span className="pdw-emo pk-emo"><i className="pdw-glow" /><span>{p.icon ?? "📁"}</span></span>
+                      <span className="pk-name">{p.name}</span>
+                      {cnt > 0 && <b className="pdw-n num">{cnt}</b>}
+                      {isPicked(p.id) && <span className="picker-check">✓</span>}
+                    </button>
+                  );
+                })}
+              </>
+            )}
+            {!aura && (
+            <>
             <button
               className={`menu-item picker-row ${isPicked(null) ? "selected" : ""}`}
               style={{ display: "flex", gap: 12, alignItems: "center" }}
@@ -221,6 +270,8 @@ export function ProjectPickerSheet(props: ProjectPickerSheetProps) {
                 </button>
               );
             })}
+            </>
+            )}
 
             {rows.length === 0 && (
               <div className="picker-empty muted">Проектов пока нет — создайте первый.</div>
