@@ -3,7 +3,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { applySkinFromUrl } from "./lib/skin";
 import type { Project, Task } from "./types";
+
+// облик AURA на стенде: ?skin=1|2|3 (редизайн 14.10), ?skin=0 — прежний
+applySkinFromUrl();
 
 // ── Весь App с мок-сетью (для аудита дрейфа: все экраны/табы рендерятся с данными) ──
 // Не зависит от бэкенда/Telegram. Открой /app/preview-app-mock.html, ходи по табам.
@@ -44,6 +48,17 @@ const DAY_TASKS: Task[] = [
   { id: 4, title: "Позвонить маме", status: "todo", priority: "none", project_id: 2, due_date: TODAY, due_time: null, end_time: null } as Task,
   { id: 5, title: "Встреча (отменена)", status: "wont_do", priority: "low", project_id: 1, due_date: TODAY, due_time: "13:00:00", end_time: "14:00:00" } as Task,
 ];
+// Облик AURA (?skin): таймлайн открывается на «сейчас» — кладём задачи вокруг текущего часа (одна идёт, одна дальше,
+// одна закрыта), чтобы варианты было видно с данными. Без облика мок прежний — снимки e2e не трогаем.
+if (document.documentElement.dataset.skin) {
+  const at = (m: number) => { const x = Math.min(Math.max(m, 0), 23 * 60 + 45); return `${`${Math.floor(x / 60)}`.padStart(2, "0")}:${`${x % 60}`.padStart(2, "0")}:00`; };
+  const n = new Date().getHours() * 60 + Math.floor(new Date().getMinutes() / 15) * 15;
+  DAY_TASKS.push(
+    { id: 6, title: "Разобрать почту ZIMA", status: "done", priority: "medium", project_id: 1, due_date: TODAY, due_time: at(n - 120), end_time: at(n - 75) } as Task,
+    { id: 7, title: "Тренировка — спина и плечи", status: "todo", priority: "medium", project_id: 2, due_date: TODAY, due_time: at(n - 30), end_time: at(n + 45), stage_label: "этап 2", stage_status: "current", impact: 30 } as Task,
+    { id: 8, title: "Сверка счетов с Ledger", status: "todo", priority: "high", project_id: 3, due_date: TODAY, due_time: at(n + 90), end_time: at(n + 150), impact: 60 } as Task,
+  );
+}
 const OVERDUE: Task[] = [
   { id: 90, title: "Просроченный отчёт", status: "todo", priority: "high", project_id: 3, due_date: "2026-06-01", due_time: null, end_date: null, end_time: null, has_reminders: false, days_late: 9 } as Task,
 ];

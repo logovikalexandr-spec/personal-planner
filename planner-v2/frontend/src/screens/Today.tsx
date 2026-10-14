@@ -7,6 +7,8 @@ import { QuickAddBar } from "../components/QuickAddBar";
 import { IcoBack, IcoChevron, IcoInbox, IcoMenu, IcoCalendar2, IcoChevronDown, IcoToday } from "../components/icons";
 import { DateJumpSheet } from "../components/DateJumpSheet";
 import { OwnerFilter } from "../components/OwnerFilter";
+import { TodayHero } from "../components/TodayHero";
+import { currentSkin } from "../lib/skin";
 import { isAlexTask, loadOwnerFilter, ownerCounts, ownerMatch, saveOwnerFilter, type OwnerFilter as Owner } from "../lib/owner";
 import { createTask, getDayTasks, getProjects, getTasks, patchTask } from "../api";
 import { createPayload } from "../lib/timelineLayout";
@@ -71,6 +73,7 @@ export function Today({
   const [owner, setOwner] = useState<Owner>(loadOwnerFilter);
   const pickOwner = (f: Owner) => { setOwner(f); saveOwnerFilter(f); };
   const [state, setState] = useState<LoadState>("loading");
+  const skin = currentSkin();
   const [showDone, setShowDone] = useState(false);
   const [showOverdue, setShowOverdue] = useState(false); // «Просрочено» под шторкой (свёрнуто по умолчанию)
   const [alldayExpanded, setAlldayExpanded] = useState(false); // A1: 2 чипа + «+N ещё»
@@ -334,6 +337,11 @@ export function Today({
                 {shown.length} задач · {closed.length} закрыто
               </div>
             )}
+            {/* облик AURA (редизайн 14.10, ?skin=1|2|3): герой дня — то же, что сводка, только крупно; без облика его нет */}
+            {skin && state === "ready" && (
+              <TodayHero skin={skin} iso={iso} isToday={isToday} shown={shown} closed={closed} timed={timed}
+                overdue={overdueShown} onOpenTask={onOpenTask} />
+            )}
           </div>
           {allday.length > 0 && (
             <div className="today-head-allday" data-testid="allday">
@@ -363,6 +371,7 @@ export function Today({
                           background: c ? `${c}22` : "var(--surface)",
                           color: c ?? "var(--text)",
                           borderLeftColor: priorityColor(t.priority) ?? "transparent",
+                          ["--c" as string]: c ?? "transparent",
                         }}
                         onClick={() => onOpenTask?.(t)}
                       >

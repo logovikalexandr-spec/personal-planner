@@ -1,9 +1,17 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { defineConfig, searchForWorkspaceRoot } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+
+// 3D-предметы AURA (облик-семья, редизайн 14.10): та же библиотека, что в приложении AURA, без копии —
+// ~/alex-brain/runtime/mobile/src/lib/obj3d (Three.js берём свой, r186 — как у AURA).
+const AURA_LIB = join(homedir(), "alex-brain/runtime/mobile/src/lib");
 
 export default defineConfig({
   base: "/app/",
+  resolve: { alias: { "@aura": AURA_LIB }, dedupe: ["three"] },
+  optimizeDeps: { include: ["three"] },
   plugins: [
     react(),
     VitePWA({
@@ -52,6 +60,7 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), AURA_LIB] },
     proxy: { "/api": { target: "http://localhost:8000", changeOrigin: true } },
   },
   build: { target: "es2022", sourcemap: true },

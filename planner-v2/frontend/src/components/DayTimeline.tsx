@@ -567,16 +567,21 @@ export const DayTimeline = memo(function DayTimeline({
           const lay = cols.get(t.id) ?? { colIndex: 0, colCount: 1 };
           const heightPx = Math.max((dur / 60) * HOUR_H - 2, MIN_BLOCK_PX);
           const short = heightPx < 40; // короткий блок (≤~30мин): обе строки не влезают → центрируем заголовок
+          // идёт сейчас: облик AURA подсвечивает блок и показывает, сколько его времени прошло (--elapsed)
+          const nowIn = isToday && !closed && !live && start <= nowMin && nowMin < end;
           return (
             <div
               key={t.id}
               data-testid={`task-${t.id}`}
+              data-now={nowIn ? "" : undefined}
               className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}`}
               style={{
                 top: ((start - offsetMin) / 60) * HOUR_H + 1,
                 height: heightPx,
                 borderLeftColor: prio ?? "transparent",
                 background: c ? `${c}22` : "var(--surface-2)",
+                ["--c" as string]: c ?? "transparent",
+                ...(nowIn ? { ["--elapsed" as string]: `${Math.round(((nowMin - start) / (end - start)) * 100)}%` } : {}),
                 ...laneStyle(lay.colIndex, lay.colCount),
               }}
               onClick={(e) => {
