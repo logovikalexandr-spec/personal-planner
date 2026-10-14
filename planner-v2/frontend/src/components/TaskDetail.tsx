@@ -274,7 +274,7 @@ export function TaskDetail({
     return (
       <div className="screen detail">
         <div className="detail-top">
-          <button className="detail-ic" onClick={onClose} aria-label="Назад"><IcoBack /></button>
+          <button className="detail-ic" data-swipe-back onClick={onClose} aria-label="Назад"><IcoBack /></button>
         </div>
         <div className="detail-body">
           <div className="skeleton" style={{ height: 30, width: "70%", marginBottom: 16 }} />
@@ -287,7 +287,7 @@ export function TaskDetail({
     return (
       <div className="screen detail">
         <div className="detail-top">
-          <button className="detail-ic" onClick={onClose} aria-label="Назад"><IcoBack /></button>
+          <button className="detail-ic" data-swipe-back onClick={onClose} aria-label="Назад"><IcoBack /></button>
         </div>
         <div className="detail-state">
           <div className="muted">Не удалось загрузить задачу.</div>
@@ -462,7 +462,7 @@ export function TaskDetail({
   return (
     <div ref={rootRef} className="screen detail">
       <div className="detail-top">
-        <button className="detail-ic" onClick={onClose} aria-label="Назад"><IcoBack /></button>
+        <button className="detail-ic" data-swipe-back onClick={onClose} aria-label="Назад"><IcoBack /></button>
         <div style={{ flex: 1 }} />
         <div className="detail-menu-wrap">
           <button className="detail-ic" aria-label="Ещё" aria-haspopup="menu" aria-expanded={menuOpen}

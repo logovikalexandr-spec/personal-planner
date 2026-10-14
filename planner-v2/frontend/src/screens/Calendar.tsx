@@ -284,8 +284,8 @@ export function Calendar({ onOpenDay }: { onOpenDay: (iso: string) => void }) {
         />
       )}
       {openedId != null && (
-        // полноэкранный оверлей (как на табе «Задачи»), а не в потоке снизу
-        <div className="detail-overlay">
+        // полноэкранный оверлей (как на табе «Задачи»), а не в потоке снизу; свайп вправо — назад (lib/drawerSwipe.ts)
+        <div className="detail-overlay" data-swipe-layer="over">
           <TaskDetail taskId={openedId} onClose={() => setOpenedId(null)} onChanged={bump} onOpenTask={(id) => setOpenedId(id)} />
         </div>
       )}

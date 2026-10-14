@@ -426,10 +426,10 @@ export function Today({
   // ── вид «Задачи» (гибрид-список) ────────────────────────────────────────
   const nothing = overdueShown.length === 0 && allday.length === 0 && closed.length === 0;
   return (
-    <div className="screen today">
+    <div className="screen today" data-swipe-layer="page">
       <div className="today-head">
         <div className="today-pad">
-          <button className="today-back" onClick={() => onViewChange("timeline")}>
+          <button className="today-back" data-swipe-back onClick={() => onViewChange("timeline")}>
             <IcoBack /><span>Таймлайн</span>
           </button>
           <h1 style={{ marginTop: "var(--s2)" }}>Сегодня</h1>

@@ -296,7 +296,7 @@ export const DayTimeline = memo(function DayTimeline({
   // Обычный драг по сетке = нативный СКРОЛЛ (не перехватываем!).
   // Тап = блок 1ч на месте тапа. Удержание (long-press) → ДВИГАЕМ 1ч-блок пальцем (выбор времени),
   // на отпускании блок встаёт там. Дальше длину тянешь за края готового черновика (как у блоков).
-  const createRef = useRef<{ startMin: number; originY: number; armed: boolean; moved: boolean; claimed: boolean } | null>(null);
+  const createRef = useRef<{ startMin: number; originX: number; originY: number; armed: boolean; moved: boolean; claimed: boolean } | null>(null);
   const createLpRef = useRef<number | null>(null);
   const createClaimRef = useRef<number | null>(null);   // таймер «клейма» жеста (блок скролла)
   function clearCreateLp() {
@@ -436,7 +436,7 @@ export const DayTimeline = memo(function DayTimeline({
     setActiveId(null);   // тронули пустую сетку → снимаем активность с блока
     // НЕ stopPropagation/preventDefault и НЕ startBlocking здесь — иначе убьём нативный скролл.
     const m = pointerToMinutes(e.clientY, gridTop(), scrollRef.current?.scrollTop ?? 0, offsetMin);
-    createRef.current = { startMin: m, originY: e.clientY, armed: false, moved: false, claimed: false };
+    createRef.current = { startMin: m, originX: e.clientX, originY: e.clientY, armed: false, moved: false, claimed: false };
     clearCreateLp();
     // палец неподвижен CLAIM_MS → клеймим жест: глушим скролл, чтобы iOS не украл удержание ДО взвода.
     // быстрый драг (move до CLAIM_MS) отменит этот таймер в onHourMove → нативный скролл сохранится.
@@ -460,10 +460,11 @@ export const DayTimeline = memo(function DayTimeline({
     const c = createRef.current;
     if (!c) return;
     if (!c.armed) {
-      // до взвода сдвиг пальца = это листание (ручной скролл в touchmove-эффекте) → отменяем создание.
-      // (нативный скролл заглушён touchstart-pd, потому iOS больше не крадёт удержание — взвод надёжен)
-      if (Math.abs(e.clientY - c.originY) > CANCEL_PX) {
-        dbg(`CANCEL move=${Math.round(e.clientY - c.originY)}`); clearCreateLp(); stopBlocking(); createRef.current = null;
+      // до взвода сдвиг пальца = это листание (ручной скролл в touchmove-эффекте) или свайп шторки → отменяем создание.
+      // (нативный скролл заглушён touchstart-pd, потому iOS больше не крадёт удержание — взвод надёжен;
+      // вбок — шторка, lib/drawerSwipe.ts: свайп дольше LONGPRESS_MS оставлял под ней «Новую задачу», 15.10)
+      if (Math.max(Math.abs(e.clientX - c.originX), Math.abs(e.clientY - c.originY)) > CANCEL_PX) {
+        dbg(`CANCEL move=${Math.round(e.clientX - c.originX)},${Math.round(e.clientY - c.originY)}`); clearCreateLp(); stopBlocking(); createRef.current = null;
       }
       return;
     }
