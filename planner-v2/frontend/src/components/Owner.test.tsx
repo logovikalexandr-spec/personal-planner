@@ -70,6 +70,8 @@ describe("сегменты «Все · Мне · AURA»", () => {
     expect(container.firstChild).toBeNull();
     rerender(<OwnerFilter value="alex" onChange={() => {}} counts={{ all: 3, mine: 3, alex: 0 }} />);
     expect(screen.getAllByRole("tab")).toHaveLength(3);
+    rerender(<OwnerFilter value="all" onChange={() => {}} counts={{ all: 3, mine: 3, alex: 0 }} always />); // таймлайн «Задач»
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
   });
 });
 

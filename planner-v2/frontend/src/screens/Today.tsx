@@ -19,7 +19,6 @@ import type { Project, Task } from "../types";
 
 type Draft = { startMin: number; endMin: number; title: string; state: "editing" | "saving" | "error" };
 
-const FMT = new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long" });
 const FMT_SHORT = new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", month: "short" });
 
 function localToday(): string {
@@ -209,7 +208,6 @@ export function Today({
   // многодневный спан (end_date > due_date) показываем чипом в all-day, не блоком в одном дне
   const isMultiDay = (t: Task) => !!t.end_date && !!t.due_date && t.end_date !== t.due_date;
   const counts = useMemo(() => ownerCounts(tasks), [tasks]);
-  const segShown = !(counts.alex === 0 && owner === "all"); // как OwnerFilter: нет задач AURA — сегментов нет
   const shown = useMemo(() => tasks.filter((t) => ownerMatch(t, owner)), [tasks, owner]);
   const overdueShown = useMemo(() => overdue.filter((t) => ownerMatch(t, owner)), [overdue, owner]);
   const timed = useMemo(() => shown.filter((t) => t.due_time && !isMultiDay(t)), [shown]);
@@ -316,15 +314,13 @@ export function Today({
               <button className="t1-datebtn" data-testid="btn-date" onClick={() => setPickerOpen(true)}>
                 <IcoCalendar2 />
                 <span style={{ textTransform: "capitalize" }}>
-                  {(segShown ? FMT_SHORT : FMT)
-                    .format(new Date(selectedISO + "T00:00:00"))}
+                  {FMT_SHORT.format(new Date(selectedISO + "T00:00:00"))}
                 </span>
                 <span className="chev"><IcoChevronDown /></span>
               </button>
-              {!isToday && (segShown
-                ? <button className="t1-jump t1-jump-ico" data-testid="btn-today-jump" onClick={goToday} aria-label="Сегодня"><IcoToday /></button>
-                : <button className="t1-jump" data-testid="btn-today-jump" onClick={goToday}>Сегодня</button>)}
-              <OwnerFilter value={owner} onChange={pickOwner} counts={counts} compact showCounts={false} />
+              {!isToday && <button className="t1-jump t1-jump-ico" data-testid="btn-today-jump" onClick={goToday} aria-label="Сегодня"><IcoToday /></button>}
+              {/* сегменты — всегда, и в день без задач AURA (Александр 14.10: «там где стоит сегодня должны быть переключатели») */}
+              <OwnerFilter value={owner} onChange={pickOwner} counts={counts} compact showCounts={false} always />
               {pickerOpen && (
                 <DateJumpSheet
                   initial={selectedISO}

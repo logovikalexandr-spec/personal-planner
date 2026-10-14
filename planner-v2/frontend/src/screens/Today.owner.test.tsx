@@ -56,11 +56,12 @@ describe("«Задачи»: Все · Мне · AURA вместо «Сейчас
     expect(screen.queryByTestId("allday")).toBeNull(); // единственная «весь день» — AURA
   });
 
-  it("день без задач AURA — сегментов нет; выбран не «Все» — остаются, чтобы вернуться", async () => {
+  it("день без задач AURA — сегменты на таймлайне всё равно стоят (14.10), выбор AURA — пусто", async () => {
     api.getDayTasks.mockResolvedValue([MINE]);
     const { unmount } = today();
     await screen.findByTestId("text-summary");
-    expect(screen.queryByTestId("owner-seg")).toBeNull();
+    expect(screen.getByTestId("owner-seg").parentElement?.className).toBe("t1-daterow");
+    expect(screen.getAllByRole("tab").map((x) => x.textContent)).toEqual(["Все", "Мне", "AURA"]);
     unmount();
     localStorage.setItem("planner.ownerFilter", "alex");
     today();
