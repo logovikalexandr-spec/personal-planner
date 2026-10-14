@@ -9,6 +9,8 @@ import { IcoEdit, IcoTrash } from "../components/icons";
 import { useLongPress } from "../lib/useLongPress";
 import { tg } from "../telegram";
 import { confirmDialog } from "../lib/confirm";
+import { HabitsHero } from "../components/AuraHeroes";
+import { currentSkin } from "../lib/skin";
 import {
   backfillHabit, completeTask, createHabit, createMetric, deleteHabit, deleteMetric, deleteMetricEntry,
   getHabits, getHabitHistory, getHabitHeatHistory, getMetrics, getRetro, measureMetric, patchHabit, patchMetric, toggleHabit,
@@ -212,8 +214,14 @@ function HabitsView({ habits, onToggle, onCount, onOpen, onMenu, onCellTap, onNe
       action={<button className="btn-primary" onClick={onNew}>Новая привычка</button>} />;
   }
   const { dates, todayIdx } = weekDates();
+  const best = habits.reduce<HabitOut | null>((b, h) => (h.streak > (b?.streak ?? 0) ? h : b), null);
   return (
     <>
+      {/* облик AURA («Бенто», 14.10): сводка дня плитками, как у «Задач»; без облика её нет */}
+      {currentSkin() && (
+        <HabitsHero done={habits.filter((h) => h.done_today).length} total={habits.length}
+          streak={best?.streak ?? 0} streakName={best?.name ?? null} />
+      )}
       <div className="trk-seclbl" style={{ display: "flex", justifyContent: "space-between" }}>
         <span>Сегодня</span><button className="lnk" onClick={onNew}>+ Привычка</button>
       </div>

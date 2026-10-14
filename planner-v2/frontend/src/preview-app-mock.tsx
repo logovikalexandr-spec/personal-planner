@@ -78,6 +78,21 @@ const STAGES: Record<number, unknown[]> = {
   ],
   3: [],
 };
+// Облик AURA (?skin): Гант и Цели с данными вокруг сегодняшнего дня — линия «сегодня» в кадре, у целей шанс, срок и
+// заметка ИИ (без облика мок прежний).
+if (document.documentElement.dataset.skin) {
+  const d = (n: number) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  const st = (id: number, pid: number, name: string, a: number, b: number, status: string, progress: number, deps: number[] = [], mile = false) =>
+    ({ id, project_id: pid, name, order_index: id % 10, start_date: d(a), end_date: d(b), status, progress, is_milestone: mile, milestone_date: mile ? d(b) : null, depends_on_ids: deps });
+  STAGES[1] = [st(11, 1, "Подготовка", -60, -30, "done", 100), st(12, 1, "Переговоры", -30, 20, "current", 60, [11]), st(13, 1, "Сделка", 20, 60, "future", 0, [12], true)];
+  STAGES[2] = [st(21, 2, "Анализы", -40, -5, "late", 30), st(22, 2, "Протокол добавок", -5, 35, "future", 0, [21])];
+  STAGES[3] = [st(31, 3, "Долги", -20, 10, "current", 45), st(32, 3, "Подушка", 10, 70, "future", 0, [31], true)];
+  Object.assign(PROJECTS[0], { success_probability: 72, success_probability_prev: 66, target_date: d(60), weeks_left: 9,
+    ai_notes: [{ date: d(-1), type: "accelerate", text: "Ускорить: параллелить юр. проверку — выигрыш ~2 недели" }] });
+  Object.assign(PROJECTS[1], { success_probability: 64, success_probability_prev: 70, target_date: d(35), weeks_left: 5,
+    ai_notes: [{ date: d(-1), type: "risk", text: "Отстаёшь: анализы не сданы — блокируют этап 2" }] });
+  Object.assign(PROJECTS[2], { success_probability: 85, target_date: d(70), weeks_left: 10, ai_notes: [] });
+}
 
 const HABITS = [
   { id: 1, name: "Зарядка + валик", color: "#5B8DEF", mark_type: "check", target: null, unit: null, step: null, done_today: true, streak: 12, week: [true, true, true, true, true, false, false], week_done: 5, today_value: 1, heat_level: 4, heat7: [4, 4, 3, 4, 4, 0, 0] },

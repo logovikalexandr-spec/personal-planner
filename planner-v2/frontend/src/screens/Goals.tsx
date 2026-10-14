@@ -8,6 +8,8 @@ import { WorkoutLog } from "../components/WorkoutLog";
 import { makeWorkoutApi } from "../components/workoutApi";
 import { Nutrition } from "../components/Nutrition";
 import "../components/workout-log.css";
+import { GoalsHero } from "../components/AuraHeroes";
+import { currentSkin } from "../lib/skin";
 
 // ── T4 «Цели» (мокап база-проекта-v3/pages/T4-celi.html) ──
 // Список проектов-целей: A1 пульс · A2-A7 карточка (имя→деталь·кольцо%шанс·полоски
@@ -210,6 +212,7 @@ export function Goals() {
   }, [load]);
   useRefreshSignal(load); // pull-to-refresh
 
+  const skin = currentSkin();
   const pulse = useMemo(() => {
     const behind = projects.filter((p) => isBehind(p, stagesByProject[p.id] ?? [])).length;
     return { count: projects.length, onTrack: projects.length - behind, behind };
@@ -252,6 +255,11 @@ export function Goals() {
       <h1>Цели</h1>
       <div className="sub">Большие намерения. Разобраны с ИИ, прогресс растёт от задач.</div>
 
+      {/* облик AURA («Бенто», 14.10): пульс — теми же плитками, что «Задачи»; без облика — прежняя карточка */}
+      {skin ? (
+        <GoalsHero count={pulse.count} onTrack={pulse.onTrack} behind={pulse.behind} today={todayN}
+          weekDone={week.done} weekTotal={week.total} />
+      ) : (
       <div className="t4-pulse" data-testid="goals-pulse">
         <div className="t4-pulse-lbl">ПУЛЬС · ОБЗОР</div>
         <div className="t4-pulse-big">
@@ -273,6 +281,7 @@ export function Goals() {
           сегодня {todayN} {plural(todayN, "задача", "задачи", "задач")} по целям · неделя {week.done}/{week.total} закрыто
         </div>
       </div>
+      )}
 
       {projects.length === 0 ? (
         <div className="state-stub" data-testid="goals-empty">

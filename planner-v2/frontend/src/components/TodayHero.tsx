@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { sense, useObj3d } from "../lib/aura3d";
 import type { Task } from "../types";
 
@@ -6,7 +6,7 @@ import type { Task } from "../types";
 // дня» и 3 «Свет» — в git, 1eee71f). Логика экрана не меняется: плитки показывают то, что уже есть, — сколько закрыто,
 // сколько просрочено, что идёт или дальше; тап по «Дальше» открывает задачу.
 
-function plural(n: number, one: string, few: string, many: string): string {
+export function plural(n: number, one: string, few: string, many: string): string {
   const d = n % 10, h = n % 100;
   if (d === 1 && h !== 11) return one;
   if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return few;
@@ -57,8 +57,30 @@ function useCountUp(value: number): number {
   return shown;
 }
 
-function Num({ v }: { v: number }) {
+export function Num({ v }: { v: number }) {
   return <>{useCountUp(v)}</>;
+}
+
+/** Вход экрана: блоки снизу ступенями — один раз при появлении экрана, не на каждой перерисовке. */
+export function useAuraEnter(ref: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const screen = ref.current?.closest(".screen, .cal2");
+    if (!screen || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    screen.classList.add("aura-enter");
+    const id = window.setTimeout(() => screen.classList.remove("aura-enter"), 1700);
+    return () => window.clearTimeout(id);
+  }, [ref]);
+}
+
+/** Свет по кромке стекла — один обход, когда данные поменялись (sig), не таймер. */
+export function useAuraGlint(ref: RefObject<HTMLElement | null>, sig: string): void {
+  const prevSig = useRef(sig);
+  useEffect(() => {
+    if (prevSig.current === sig) return;
+    prevSig.current = sig;
+    const glass = ref.current?.querySelectorAll(".aura-glass") ?? [];
+    glass.forEach((g) => { g.classList.remove("aura-fresh"); void (g as HTMLElement).offsetWidth; g.classList.add("aura-fresh"); });
+  }, [ref, sig]);
 }
 
 export function TodayHero({
@@ -75,24 +97,8 @@ export function TodayHero({
   const ref = useRef<HTMLDivElement>(null);
   useObj3d(ref, true);
 
-  // вход экрана: блоки снизу ступенями — один раз при появлении «Задач», не на каждой перерисовке
-  useEffect(() => {
-    const screen = ref.current?.closest(".screen");
-    if (!screen || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    screen.classList.add("aura-enter");
-    const id = window.setTimeout(() => screen.classList.remove("aura-enter"), 1700);
-    return () => window.clearTimeout(id);
-  }, []);
-
-  // свет по кромке стекла — один обход, когда данные дня поменялись (не таймер)
-  const sig = `${iso}|${shown.length}|${closed.length}|${overdue.length}`;
-  const prevSig = useRef(sig);
-  useEffect(() => {
-    if (prevSig.current === sig) return;
-    prevSig.current = sig;
-    const glass = ref.current?.querySelectorAll(".aura-glass") ?? [];
-    glass.forEach((g) => { g.classList.remove("aura-fresh"); void (g as HTMLElement).offsetWidth; g.classList.add("aura-fresh"); });
-  }, [sig]);
+  useAuraEnter(ref);
+  useAuraGlint(ref, `${iso}|${shown.length}|${closed.length}|${overdue.length}`);
 
   const [nowMin, setNowMin] = useState(() => new Date().getHours() * 60 + new Date().getMinutes());
   useEffect(() => {

@@ -239,7 +239,7 @@ function AppMain() {
   const tabHidden = (k: TabKey) => !!viewing || tab !== k;
   const tabScreens = (
     <>
-      <div className="screen-host" hidden={tabHidden("today")}>
+      <div className="screen-host" data-tab="today" hidden={tabHidden("today")}>
         {mountedTabs.has("today") && (
           <Today
             reloadKey={reloadKey}
@@ -255,16 +255,16 @@ function AppMain() {
           />
         )}
       </div>
-      <div className="screen-host" hidden={tabHidden("calendar")}>
+      <div className="screen-host" data-tab="calendar" hidden={tabHidden("calendar")}>
         {mountedTabs.has("calendar") && <Calendar onOpenDay={openDayInTasks} />}
       </div>
-      <div className="screen-host" hidden={tabHidden("gantt")}>
+      <div className="screen-host" data-tab="gantt" hidden={tabHidden("gantt")}>
         {mountedTabs.has("gantt") && <Gantt />}
       </div>
-      <div className="screen-host" hidden={tabHidden("goals")}>
+      <div className="screen-host" data-tab="goals" hidden={tabHidden("goals")}>
         {mountedTabs.has("goals") && <Goals />}
       </div>
-      <div className="screen-host" hidden={tabHidden("tracking")}>
+      <div className="screen-host" data-tab="tracking" hidden={tabHidden("tracking")}>
         {mountedTabs.has("tracking") && <Tracking />}
       </div>
     </>
