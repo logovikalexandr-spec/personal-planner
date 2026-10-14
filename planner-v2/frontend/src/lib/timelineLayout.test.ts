@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pointerToMinutes, defaultRange, normalizeRange, hhmmss, createPayload, layoutColumns } from "./timelineLayout";
+import { pointerToMinutes, defaultRange, normalizeRange, hhmmss, createPayload, layoutColumns, layoutOverlap } from "./timelineLayout";
 
 const snap = (m: number) => Math.round(m / 15) * 15;
 
@@ -77,5 +77,46 @@ describe("layoutColumns", () => {
     const r = layoutColumns([L(1, 540, 570), L(2, 570, 600)]);
     expect(r.get(1)).toEqual({ colIndex: 0, colCount: 1 });
     expect(r.get(2)).toEqual({ colIndex: 0, colCount: 1 });
+  });
+});
+
+describe("layoutOverlap (наложение вместо колонок, «Шапка и полоса»)", () => {
+  const L = (id: number, startMin: number, endMin: number) => ({ id, startMin, endMin });
+  // случай владельца 14.10: «Работа» 10:00–19:00, внутри неё 11:00–12:00
+  const day = [L(1, 600, 1140), L(2, 660, 720)];
+  it("длинная — во всю ширину и снизу (host), поздняя — сверху правее канта", () => {
+    const r = layoutOverlap(day, 16);
+    expect(r.get(1)).toMatchObject({ f0: 0, p0: 0, f1: 1, p1: 0, level: 0, host: true });
+    expect(r.get(2)).toMatchObject({ f0: 0, p0: 16, f1: 1, p1: 0, level: 1, host: false });
+  });
+  it("почти одновременный старт (< 30 мин) — рядом, пополам", () => {
+    const r = layoutOverlap([L(1, 840, 900), L(2, 840, 885)], 16, 4);
+    expect(r.get(1)).toMatchObject({ f0: 0, f1: 0.5, p1: -2, level: 0 });
+    expect(r.get(2)).toMatchObject({ f0: 0.5, f1: 1, p0: 2, level: 0 });
+  });
+  it("старт ровно через 30 мин — уже сверху, не рядом", () => {
+    const r = layoutOverlap([L(1, 600, 720), L(2, 630, 690)], 16);
+    expect(r.get(2)).toMatchObject({ level: 1, f0: 0, f1: 1, p0: 16 });
+  });
+  it("рядом внутри длинной: пара делит место над длинной", () => {
+    const r = layoutOverlap([L(1, 600, 1140), L(2, 840, 900), L(3, 840, 885)], 16, 4);
+    expect(r.get(2)).toMatchObject({ f0: 0, p0: 16, level: 1 });
+    expect(r.get(3)).toMatchObject({ f0: 0.5, f1: 1, p1: 0, level: 1 });
+  });
+  it("короткие встык (как Подъём/Душ/Медитация) — рядом, не друг на друге", () => {
+    const r = layoutOverlap([L(1, 390, 395), L(2, 395, 405), L(3, 405, 420)], 16);
+    expect(r.get(1)!.level).toBe(0);
+    expect(r.get(2)!.level).toBe(0);
+    expect(r.get(1)!.f1).toBeLessThan(1);
+  });
+  it("непересекающиеся — каждая во всю ширину", () => {
+    const r = layoutOverlap([L(1, 540, 600), L(2, 660, 720)], 16);
+    expect(r.get(1)).toMatchObject({ f0: 0, f1: 1, level: 0, host: false });
+    expect(r.get(2)).toMatchObject({ f0: 0, f1: 1, level: 0 });
+  });
+  it("три уровня: каждая следующая — над предыдущей, правее её канта", () => {
+    const r = layoutOverlap([L(1, 600, 1140), L(2, 660, 840), L(3, 720, 780)], 16);
+    expect(r.get(2)!.host).toBe(true);
+    expect(r.get(3)).toMatchObject({ p0: 32, level: 2 });
   });
 });

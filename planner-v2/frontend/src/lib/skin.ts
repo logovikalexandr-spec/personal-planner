@@ -21,6 +21,12 @@ export function applySkinFromUrl(): void {
   else delete document.documentElement.dataset.skin;
 }
 
+/** Наложение задач в ленте дня («Шапка и полоса», выбор владельца 14.10) — в облике AURA; без облика — прежние
+ *  колонки (на них эталоны e2e). */
+export function overlapOn(): boolean {
+  return currentSkin() != null;
+}
+
 /** Прод (main.tsx): облик AURA «Бенто» включён всегда (Александр 14.10: «все нравится, выкладывай»).
  *  ?skin=0 — прежний облик на эту вкладку (запасной выход), ?skin=2 — снова AURA. Стенды зовут applySkinFromUrl. */
 export function applyDefaultSkin(): void {

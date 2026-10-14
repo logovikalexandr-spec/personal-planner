@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import {
-  WEEK_GRID_H, WEEK_START_HOUR, blockGeom, hourLabels, nowLineTop,
+  WEEK_GRID_H, WEEK_PX_PER_HOUR, WEEK_START_HOUR, blockGeom, hourLabels, nowLineTop,
 } from "../lib/weekLayout";
-import { layoutColumns } from "../lib/timelineLayout";
+import { layoutColumns, layoutOverlap } from "../lib/timelineLayout";
+import { overlapOn } from "../lib/skin";
 import { dowShort, localISO, sameDay, weekDays } from "../lib/calDates";
 import { priorityColor, resolveColor, tint } from "../lib/projectColor";
 import type { Milestone, Project, Task } from "../types";
@@ -96,9 +97,10 @@ export function CalendarWeek({
           const isToday = sameDay(d, today);
           const flags = flagsByDay.get(iso) ?? [];
           const dayBlocks = blocksByDay.get(iso) ?? [];
-          const cols = layoutColumns(
-            dayBlocks.map((t) => ({ id: t.id, startMin: parseMin(t.due_time), endMin: Math.max(parseMin(t.end_time) || parseMin(t.due_time) + 45, parseMin(t.due_time) + 15) })),
-          );
+          const spans = dayBlocks.map((t) => ({ id: t.id, startMin: parseMin(t.due_time), endMin: Math.max(parseMin(t.end_time) || parseMin(t.due_time) + 45, parseMin(t.due_time) + 15) }));
+          const cols = layoutColumns(spans);
+          // облик: наложение «Шапка и полоса», как в ленте дня (выбор владельца 14.10); без облика — веер G2
+          const places = overlapOn() ? layoutOverlap(spans, 5, 2) : null;
           const nowTop = isToday ? nowLineTop(today) : null;
           return (
             <div className="cw-col" key={iso} data-testid={`cw-col-${iso}`}>
@@ -138,10 +140,16 @@ export function CalendarWeek({
                   const g = blockGeom(t.due_time, t.end_time);
                   if (!g) return null;
                   const col = cols.get(t.id);
-                  const cascade = col && col.colCount > 1 ? (col.colIndex === 0 ? " c1" : " c2") : "";
+                  const pl = places?.get(t.id);
+                  const cascade = pl ? (pl.level > 0 ? " over" : "") + (pl.host ? " host" : "")
+                    : col && col.colCount > 1 ? (col.colIndex === 0 ? " c1" : " c2") : "";
                   const c = resolveColor(t.project_id, byId);
                   const pr = priorityColor(t.priority);
                   const done = t.status === "done";
+                  // шапка host — до старта первой задачи, что легла сверху
+                  const s0 = parseMin(t.due_time);
+                  const cover = pl?.host ? Math.min(...spans.filter((o) => (places?.get(o.id)?.level ?? 0) > pl.level && o.startMin > s0).map((o) => o.startMin)) : Infinity;
+                  const head = Number.isFinite(cover) ? Math.max(16, (cover - Math.max(s0, WEEK_START_HOUR * 60)) * (WEEK_PX_PER_HOUR / 60) - 3) : g.height;
                   return (
                     <div
                       key={t.id}
@@ -151,6 +159,12 @@ export function CalendarWeek({
                         top: g.top, height: g.height,
                         background: tint(c, 0.16),
                         borderLeftColor: pr ?? "var(--border)",
+                        ...(pl ? {
+                          left: `calc(2px + (100% - 4px) * ${pl.f0} + ${pl.p0}px)`,
+                          width: `calc((100% - 4px) * ${pl.f1 - pl.f0} + ${pl.p1 - pl.p0}px)`,
+                          right: "auto", zIndex: 1 + Math.min(pl.level, 3),
+                          ["--c" as string]: c ?? "transparent", ["--head" as string]: `${head}px`,
+                        } : {}),
                       }}
                       onClick={() => onTapBlock(t)}
                     >

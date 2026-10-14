@@ -80,3 +80,59 @@ export function layoutColumns(
   if (cluster.length) flush(cluster);
   return res;
 }
+
+/** Наложение вместо колонок (владелец 14.10: «задача показывается вся целиком, а на нее накладывается другая»;
+ *  выбор «Шапка и полоса» — решение planner-timeline-overlap-rail; «Внахлёст» и «Рамка» — в git 65b4d19).
+ *  Длинная задача — во всю ширину; начавшаяся позже внутри неё ложится сверху, правее канта на indent px — от нижней
+ *  видны шапка и кант. Рядом (пополам) — только почти одновременный старт (< PARALLEL_MIN): иначе верхняя закрыла бы
+ *  заголовок нижней. host — у блока есть лежащие сверху (рисуется шапкой и кантом). */
+export const PARALLEL_MIN = 30;
+
+/** Место блока: край = доля ширины дорожки + px (left = f0·W + p0, right = f1·W + p1); level — над кем лежит. */
+export interface BlockPlace { f0: number; p0: number; f1: number; p1: number; level: number; host: boolean }
+
+export function layoutOverlap(
+  blocks: { id: number; startMin: number; endMin: number }[],
+  indent: number,
+  gutter = 4,
+): Map<number, BlockPlace> {
+  const visEnd = (b: { startMin: number; endMin: number }) => Math.max(b.endMin, b.startMin + MIN_BLOCK_MIN);
+  // по старту; при равном — длинная первой (она нижняя), потом id — порядок стабилен
+  const sorted = [...blocks].sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin || a.id - b.id);
+  type Node = { b: (typeof sorted)[number]; level: number; parent: Node | null; group: Node[]; kids: number; place?: BlockPlace };
+  const nodes: Node[] = [];
+  for (const b of sorted) {
+    const over = nodes.filter((n) => n.b.startMin < visEnd(b) && visEnd(n.b) > b.startMin);
+    const top = (xs: Node[]) => xs.reduce<Node | null>((m, n) => (!m || n.level >= m.level ? n : m), null);
+    const sib = top(over.filter((n) => b.startMin - n.b.startMin < PARALLEL_MIN));
+    if (sib) {
+      const node: Node = { b, level: sib.level, parent: sib.parent, group: sib.group, kids: 0 };
+      sib.group.push(node);
+      nodes.push(node);
+      continue;
+    }
+    const parent = top(over);
+    const node: Node = { b, level: parent ? parent.level + 1 : 0, parent, group: [], kids: 0 };
+    node.group.push(node);
+    if (parent) parent.kids++;
+    nodes.push(node);
+  }
+  // места — в порядке старта: родитель всегда раньше ребёнка, его место уже посчитано
+  const res = new Map<number, BlockPlace>();
+  for (const n of nodes) {
+    if (n.place) continue;
+    const p = n.parent?.place;
+    const base = p ? { f0: p.f0, p0: p.p0 + indent, f1: p.f1, p1: p.p1 } : { f0: 0, p0: 0, f1: 1, p1: 0 };
+    const k = n.group.length;
+    n.group.forEach((g, i) => {
+      const at = (x: number, y: number, t: number) => x + (y - x) * t;
+      g.place = {
+        f0: at(base.f0, base.f1, i / k), p0: at(base.p0, base.p1, i / k) + (i ? gutter / 2 : 0),
+        f1: at(base.f0, base.f1, (i + 1) / k), p1: at(base.p0, base.p1, (i + 1) / k) - (i < k - 1 ? gutter / 2 : 0),
+        level: g.level, host: g.kids > 0,
+      };
+      res.set(g.b.id, g.place);
+    });
+  }
+  return res;
+}

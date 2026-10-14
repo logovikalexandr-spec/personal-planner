@@ -628,6 +628,26 @@ body.wl-active .fab { display: none; }
 .cal-block.done { opacity: 0.5; }
 /* выполнено: дорисовать зачёркивание (линия слева направо) + приглушить заголовок */
 .cal-block.done .bt, .cal-block.wontdo .bt { background-size: 100% 1.5px; color: var(--text-muted); }
+/* наложение вместо колонок («Шапка и полоса», выбор владельца 14.10; lib/timelineLayout layoutOverlap — в облике):
+   поздняя задача лежит поверх длинной — непрозрачная, с вырезом цвета земли по краю; высокий блок — заголовок в
+   --lines строк, не обрезкой */
+.cal-block { z-index: var(--lvl, auto); }
+.cal-block.over { border-top: 2px solid var(--bg); border-right: 2px solid var(--bg); border-bottom: 2px solid var(--bg); }
+/* host (под ней лежат поздние): шапка (--head) и кант; тело прозрачное — сетка и свободное время видны */
+.cal-block.host { background-size: 100% var(--head) !important; background-repeat: no-repeat !important; box-shadow: none; }
+/* «Дни» (compact): у всех блоков слой 3 — верхняя выше; подложка у host — только под шапкой */
+.dt-compact .cal-block.over { z-index: 4; }
+.dt-compact .cal-block.host::before { bottom: auto; height: var(--head); }
+/* сделанная сверху не просвечивает: гасим содержимое, не весь блок */
+.cal-block.over.done { opacity: 1; }
+.cal-block.over.done > * { opacity: 0.5; }
+.cal-block.wrap .bt-row { align-items: flex-start; }
+.cal-block.wrap .bt {
+  white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines);
+  line-height: 1.25;
+}
+/* зачёркивание фоном рисует одну линию на весь блок — у заголовка в несколько строк зачёркиваем текстом */
+.cal-block.wrap.done .bt, .cal-block.wrap.wontdo .bt { background-size: 0 0; text-decoration: line-through; text-decoration-thickness: 1.5px; }
 /* блок таймлайна: без выделения/копирования текста при зажатии (перенос/ресайз) */
 .cal-block {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
@@ -1875,33 +1895,33 @@ body.wl-active .fab { display: none; }
 .t3 .g-skrow:last-child { border-bottom: none; }
 .t3 .g-skbar { height: 14px; border-radius: 5px; }
 
-/* шит «деталь этапа» (контент внутри общего Sheet) */
-.t3 .gsh-top { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 12px; }
-.t3 .gsh-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-top: 5px; }
-.t3 .gsh-title { font-size: 18px; font-weight: 700; line-height: 1.2; }
-.t3 .gsh-sub { font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); margin-top: 3px; }
-.t3 .gbadge { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 10px; padding: 3px 8px; border-radius: 6px; font-weight: 600; }
-.t3 .gbadge.cur { background: var(--accent-soft); color: var(--accent); }
-.t3 .gbadge.late { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
-.t3 .gbadge.done { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
-.t3 .gbadge.fut { background: var(--surface-2); color: var(--text-muted); }
-.t3 .gpwrap { margin: 14px 0 4px; }
-.t3 .gptrack { height: 8px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
-.t3 .gpfill { height: 100%; border-radius: 5px; background: var(--c); }
-.t3 .gpmeta { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); margin-top: 6px; }
-.t3 .gdates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
-.t3 .gdcell { background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 9px 11px; }
-.t3 .gdcell .dl { font-family: var(--font-mono); font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 4px; }
-.t3 .gdcell .dv { font-size: 14px; font-weight: 600; }
-.t3 .gdepline { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 10px 11px; margin-bottom: 8px; }
-.t3 .gdepline svg { width: 15px; height: 15px; color: var(--accent); flex: 0 0 auto; }
-.t3 .gdepline b { color: var(--text); font-weight: 600; }
+/* шит «деталь этапа» и веха (контент внутри общего Sheet — он в портале, вне .t3: поэтому и .t3-sheet) */
+:is(.t3, .t3-sheet) .gsh-top { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 12px; }
+:is(.t3, .t3-sheet) .gsh-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-top: 5px; }
+:is(.t3, .t3-sheet) .gsh-title { font-size: 18px; font-weight: 700; line-height: 1.2; }
+:is(.t3, .t3-sheet) .gsh-sub { font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); margin-top: 3px; }
+:is(.t3, .t3-sheet) .gbadge { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 10px; padding: 3px 8px; border-radius: 6px; font-weight: 600; }
+:is(.t3, .t3-sheet) .gbadge.cur { background: var(--accent-soft); color: var(--accent); }
+:is(.t3, .t3-sheet) .gbadge.late { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+:is(.t3, .t3-sheet) .gbadge.done { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
+:is(.t3, .t3-sheet) .gbadge.fut { background: var(--surface-2); color: var(--text-muted); }
+:is(.t3, .t3-sheet) .gpwrap { margin: 14px 0 4px; }
+:is(.t3, .t3-sheet) .gptrack { height: 8px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+:is(.t3, .t3-sheet) .gpfill { height: 100%; border-radius: 5px; background: var(--c); }
+:is(.t3, .t3-sheet) .gpmeta { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); margin-top: 6px; }
+:is(.t3, .t3-sheet) .gdates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+:is(.t3, .t3-sheet) .gdcell { background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 9px 11px; }
+:is(.t3, .t3-sheet) .gdcell .dl { font-family: var(--font-mono); font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 4px; }
+:is(.t3, .t3-sheet) .gdcell .dv { font-size: 14px; font-weight: 600; }
+:is(.t3, .t3-sheet) .gdepline { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 10px 11px; margin-bottom: 8px; }
+:is(.t3, .t3-sheet) .gdepline svg { width: 15px; height: 15px; color: var(--accent); flex: 0 0 auto; }
+:is(.t3, .t3-sheet) .gdepline b { color: var(--text); font-weight: 600; }
 .t3 .gpop { position: absolute; z-index: 6; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); min-width: 150px; }
-.t3 .gstask { display: flex; align-items: center; gap: 9px; padding: 8px 2px; border-bottom: 1px solid var(--border); font-size: 13px; }
-.t3 .gstask:last-child { border-bottom: none; }
-.t3 .gstask .sd { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
-.t3 .gstask .sm { margin-left: auto; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
-.t3 .gstask.is-done .t { color: var(--text-muted); text-decoration: line-through; }
+:is(.t3, .t3-sheet) .gstask { display: flex; align-items: center; gap: 9px; padding: 8px 2px; border-bottom: 1px solid var(--border); font-size: 13px; }
+:is(.t3, .t3-sheet) .gstask:last-child { border-bottom: none; }
+:is(.t3, .t3-sheet) .gstask .sd { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
+:is(.t3, .t3-sheet) .gstask .sm { margin-left: auto; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+:is(.t3, .t3-sheet) .gstask.is-done .t { color: var(--text-muted); text-decoration: line-through; }
 
 /* ── T4 «Цели» (мокап база-проекта-v3/pages/T4-celi.html). project.color → --c. ── */
 .t4 .sub { color: var(--text-muted); font-size: 13px; margin-bottom: var(--s4); }
