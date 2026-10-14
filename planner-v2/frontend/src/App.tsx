@@ -28,6 +28,7 @@ import { applyTelegramTheme } from "./telegram";
 import { PickerHarness } from "./harness/PickerHarness";
 import { PullToRefresh } from "./components/PullToRefresh";
 import { taskIdFromSearch } from "./lib/taskDeepLink";
+import { useDrawerSwipe } from "./lib/drawerSwipe";
 import { installDoneFlushOnHide } from "./lib/doneUndo";
 
 // dev behavior-proof: ?harness=picker рендерит harness вместо App (без сети/tg-auth)
@@ -66,7 +67,7 @@ function AppMain() {
   const [reloadKey, setReloadKey] = useState(0);
   const [inboxCount, setInboxCount] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerClosing, setDrawerClosing] = useState(false);
+  const [drawerSeq, setDrawerSeq] = useState(0);   // номер открытия шторки — свежие данные в ней
   const [openTaskId, setOpenTaskId] = useState<number | null>(
     () => taskIdFromSearch(window.location.search),
   ); // открытая TaskDetail (Волна 2)
@@ -127,11 +128,8 @@ function AppMain() {
     setMountedTabs((prev) => (prev.has("today") ? prev : new Set(prev).add("today")));
   }, []);
 
-  function openDrawer() { setDrawerClosing(false); setDrawerOpen(true); }
-  function closeDrawer() {
-    setDrawerClosing(true);
-    setTimeout(() => { setDrawerOpen(false); setDrawerClosing(false); }, 220);
-  }
+  function openDrawer() { setDrawerSeq((n) => n + 1); setDrawerOpen(true); }
+  function closeDrawer() { setDrawerOpen(false); }
 
   useEffect(() => {
     applyTelegramTheme();
@@ -187,16 +185,26 @@ function AppMain() {
     if (!same) setViewing(a); // тот же = просто закрыть (no-op перезагрузки), закрытие делает Drawer
   }
 
-  // edge-swipe Drawer: старт у ЛЕВОГО края (<=20px), |dx|>|dy|*1.5;
-  // выкл при открытых Sheet/composer/picker/viewing-sheet, на табе lists (дубль), во время drag (в Drawer).
-  const esx = useRef<number | null>(null);
-  const esy = useRef<number | null>(null);
+  // Шторка за пальцем — как в AURA (lib/drawerSwipe.ts): вправо из любого места — выезжает, влево — уезжает.
+  // Выкл при быстром добавлении и открытой задаче, во время переноса проекта в шторке.
+  const drawerRootRef = useRef<HTMLDivElement>(null);
+  const drawerPanelRef = useRef<HTMLDivElement>(null);
+  const drawerBackdropRef = useRef<HTMLDivElement>(null);
+  const projDragRef = useRef(false);
+  const swipeGate = useRef({ open: false, blocked: false });
+  swipeGate.current = { open: drawerOpen, blocked: quickOpen || openTaskId != null };
+  useDrawerSwipe({
+    root: drawerRootRef, panel: drawerPanelRef, backdrop: drawerBackdropRef,
+    isOpen: () => swipeGate.current.open,
+    allowed: () => !swipeGate.current.blocked && !projDragRef.current,
+    onOpening: () => setDrawerSeq((n) => n + 1),
+    onEnd: (open) => setDrawerOpen(open),
+  });
   // quick-add-оверлей прижимаем к низу видимого вьюпорта (тот же iOS-fixed-баг, что и бар «Готово»)
   const qaRef = useRef<HTMLDivElement>(null);
   useBottomAnchor(qaRef, quickOpen);
 
   const anyOverlay = quickOpen || drawerOpen || openTaskId != null;
-  const edgeSwipeOff = anyOverlay || (tab === "gantt" && !viewing);
 
   // Блокируем скролл фона при открытом оверлее.
   // Оверлеи с autoFocus-инпутом (composer/деталь) → position:fixed на body (фикс «экран улетает»
@@ -219,21 +227,6 @@ function AppMain() {
     b.overflow = "hidden";
     return () => { b.overflow = prevOverflow; };
   }, [anyOverlay, quickOpen, openTaskId]);
-  function onRootTouchStart(e: React.TouchEvent) {
-    if (edgeSwipeOff) { esx.current = null; esy.current = null; return; }
-    const t = e.touches[0];
-    if (t.clientX <= 20) { esx.current = t.clientX; esy.current = t.clientY; }
-    else { esx.current = null; esy.current = null; }
-  }
-  function onRootTouchEnd(e: React.TouchEvent) {
-    const x = esx.current, y = esy.current;
-    esx.current = null; esy.current = null;
-    if (x === null || y === null || edgeSwipeOff) return;
-    const dx = e.changedTouches[0].clientX - x;
-    const dy = Math.abs(e.changedTouches[0].clientY - y);
-    if (dx > 50 && Math.abs(dx) > dy * 1.5) openDrawer();
-  }
-
   // keep-alive: все посещённые табы остаются смонтированными, неактивные скрыты (hidden=display:none).
   // Открытый список (viewing) показывается поверх — табы при этом скрыты, но НЕ размонтированы.
   const tabHidden = (k: TabKey) => !!viewing || tab !== k;
@@ -275,20 +268,23 @@ function AppMain() {
   const drawerActive: ActiveList = viewing ?? { kind: "smart", key: "all", title: "Все" };
 
   return (
-    <div className="app" onTouchStart={onRootTouchStart} onTouchEnd={onRootTouchEnd}>
+    <div className="app">
       <PullToRefresh />
       {viewing && (
         <ListView active={viewing} reloadKey={reloadKey} onMenu={openDrawer} onInboxChange={bump} onOpenTask={openTask} />
       )}
       {tabScreens}
-      {drawerOpen && (
-        <Drawer
-          active={drawerActive}
-          closing={drawerClosing}
-          onSelect={selectFromDrawer}
-          onClose={closeDrawer}
-        />
-      )}
+      <Drawer
+        open={drawerOpen}
+        seq={drawerSeq}
+        active={drawerActive}
+        onSelect={selectFromDrawer}
+        onClose={closeDrawer}
+        onDragActiveChange={(a) => { projDragRef.current = a; }}
+        rootRef={drawerRootRef}
+        panelRef={drawerPanelRef}
+        backdropRef={drawerBackdropRef}
+      />
       {showFab && (
         <Fab
           onAdd={() => { setQaText(""); setQuickOpen(true); }}

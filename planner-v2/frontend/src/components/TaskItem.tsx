@@ -199,7 +199,8 @@ function TaskItemBase({
     : (done ? <IcoCheck /> : null);
 
   return (
-    <div className="task-swipe">
+    // data-noswipe: у строки свой свайп — шторка (lib/drawerSwipe.ts) берёт жест здесь только от самого края
+    <div className="task-swipe" data-noswipe={swipeEnabled ? "" : undefined}>
       {/* левый слот действий (виден при свайпе влево) */}
       {swipeEnabled && (onSwipeEdit || onSwipeDate || onSwipeMove || onSwipeDelete) && (
         <div className="swipe-actions right" aria-hidden={openSlot.current !== "left"}>

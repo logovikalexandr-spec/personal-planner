@@ -1,49 +1,43 @@
-import { useRef, useState } from "react";
+import { useState, type RefObject } from "react";
 import { ProjectTreePanel } from "./ProjectTreePanel";
 import type { ActiveList } from "../types";
 
 /**
- * Навигация-шторка (левый оверлей). Хром (backdrop + slide + swipe-close)
- * вокруг общего ProjectTreePanel (variant="drawer"). Тот же контент, что и на
- * табе «Списки» (variant="screen") — одна сущность, два входа.
+ * Навигация-шторка (левый оверлей). Хром (затемнение + панель) вокруг общего ProjectTreePanel (variant="drawer").
+ * Тот же контент, что и на табе «Списки» (variant="screen") — одна сущность, два входа.
+ *
+ * Шторка всегда в разметке: закрытая — за левым краем (visibility скрыта), открывается и закрывается переходом, а за
+ * пальцем её ведёт lib/drawerSwipe.ts (как в AURA). Данные — при каждом открытии (seq).
  */
 export function Drawer({
-  active, closing, onSelect, onClose,
+  open, seq, active, onSelect, onClose, onDragActiveChange, rootRef, panelRef, backdropRef,
 }: {
+  open: boolean;
+  /** Номер открытия — панель берёт свежие данные. */
+  seq: number;
   active: ActiveList;
-  closing?: boolean;
   /** Выбор списка/проекта: меняет активный список (закрытие — через onAfterSelect). */
   onSelect: (a: ActiveList) => void;
   onClose: () => void;
+  /** Перенос проекта идёт — жест шторки выключен. */
+  onDragActiveChange?: (active: boolean) => void;
+  rootRef: RefObject<HTMLDivElement>;
+  panelRef: RefObject<HTMLDivElement>;
+  backdropRef: RefObject<HTMLDivElement>;
 }) {
   const [dragging, setDragging] = useState(false);
-  const sx = useRef<number | null>(null);
-  const sy = useRef<number | null>(null);
 
   return (
-    <div className={`drawer-backdrop ${closing ? "closing" : ""}`} onClick={onClose}>
-      <div
-        className={`drawer ${closing ? "closing" : ""} ${dragging ? "dragging" : ""}`}
-        onClick={(e) => e.stopPropagation()}
-        onTouchStart={(e) => { sx.current = e.touches[0].clientX; sy.current = e.touches[0].clientY; }}
-        onTouchEnd={(e) => {
-          const x = sx.current;
-          const y = sy.current;
-          sx.current = null;
-          sy.current = null;
-          // выкл swipe-close во время drag проекта (см. решения пользователя)
-          if (x === null || y === null || dragging) return;
-          const dx = e.changedTouches[0].clientX - x;
-          const dy = Math.abs(e.changedTouches[0].clientY - y);
-          if (dx < -50 && Math.abs(dx) > dy * 1.5) onClose();
-        }}
-      >
+    <div className="drawer-root" data-open={open ? "true" : "false"} ref={rootRef}>
+      <div className="drawer-backdrop" ref={backdropRef} onClick={onClose} />
+      <div className={`drawer ${dragging ? "dragging" : ""}`} ref={panelRef} role="dialog" aria-modal="true" aria-label="Списки и проекты">
         <ProjectTreePanel
           active={active}
           onSelect={onSelect}
           variant="drawer"
+          seq={seq}
           onAfterSelect={onClose}
-          onDragActiveChange={setDragging}
+          onDragActiveChange={(a) => { setDragging(a); onDragActiveChange?.(a); }}
         />
       </div>
     </div>

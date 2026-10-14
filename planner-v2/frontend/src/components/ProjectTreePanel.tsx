@@ -50,12 +50,14 @@ export interface ProjectTreePanelProps {
   variant: "drawer" | "screen";
   /** Drawer-режим: вызывается ПОСЛЕ onSelect, чтобы закрыть Drawer. */
   onAfterSelect?: () => void;
-  /** Сообщать наружу о drag (Drawer выключает edge-swipe/swipe-close во время drag). */
+  /** Сообщать наружу о drag (жест шторки выключен во время переноса проекта). */
   onDragActiveChange?: (active: boolean) => void;
+  /** Drawer-режим: номер открытия шторки. Шторка всегда в разметке — данные берём при открытии (0 — ещё не открывали). */
+  seq?: number;
 }
 
 export function ProjectTreePanel({
-  active, onSelect, variant, onAfterSelect, onDragActiveChange,
+  active, onSelect, variant, onAfterSelect, onDragActiveChange, seq = 0,
 }: ProjectTreePanelProps) {
   const [counts, setCounts] = useState<Counts | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -63,35 +65,35 @@ export function ProjectTreePanel({
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [menuFor, setMenuFor] = useState<Project | null>(null);
-  const didInitExpand = useRef(false);
+  const loaded = useRef(false);
   // Облик AURA: шторка как у «Жизни» — кольца статуса проектов (просроченные — из списка «Просрочено»)
   const aura = currentSkin() != null;
   const [late, setLate] = useState<Map<number, number>>(new Map());
 
-  function loadProjects() {
-    setTreeState("loading");
+  /** silent — дерево уже есть: обновить без заглушки (шторка открывается повторно). */
+  function loadProjects(silent = false) {
+    if (!silent) setTreeState("loading");
     getProjects().then((ps) => {
       setProjects(ps);
       setTreeState("ready");
       // Дефолт — всё СВЁРНУТО (по слову владельца): подсписки скрыты, раскрывает сам.
       // Раскрываем только цепочку к активному проекту, чтобы он был виден.
-      if (!didInitExpand.current) {
-        didInitExpand.current = true;
-        if (active.kind === "project") {
-          const byId = new Map(ps.map((p) => [p.id, p]));
-          const chain = new Set<number>();
-          let cur = byId.get(active.id)?.parent_id ?? null;
-          while (cur != null) { chain.add(cur); cur = byId.get(cur)?.parent_id ?? null; }
-          if (chain.size) setExpanded(chain);
-        }
+      if (active.kind === "project") {
+        const byId = new Map(ps.map((p) => [p.id, p]));
+        const chain: number[] = [];
+        let cur = byId.get(active.id)?.parent_id ?? null;
+        while (cur != null && !chain.includes(cur)) { chain.push(cur); cur = byId.get(cur)?.parent_id ?? null; }
+        if (chain.length) setExpanded((s) => (chain.every((id) => s.has(id)) ? s : new Set([...s, ...chain])));
       }
-    }).catch(() => setTreeState("error"));
+    }).catch(() => { if (!silent) setTreeState("error"); });
   }
   useEffect(() => {
+    if (variant === "drawer" && !seq) return;   // шторка в разметке, но ещё не открывалась
     getCounts().then(setCounts).catch(() => setCounts(null));
-    loadProjects();
+    loadProjects(loaded.current);
+    loaded.current = true;
     if (aura) getTasks("overdue").then((ts) => setLate(lateCounts(ts))).catch(() => setLate(new Map()));
-  }, []);
+  }, [seq]);
 
   const today = clientToday();
   const treeAura = useMemo<TreeAura | null>(
@@ -135,7 +137,7 @@ export function ProjectTreePanel({
   function requestDelete(p: Project) {
     setMenuFor(null);
     confirmDialog(`Удалить «${p.name}»?`, { body: "Задачи уйдут во «Входящие»." }).then((ok) => {
-      if (ok) deleteProject(p.id).then(loadProjects);
+      if (ok) deleteProject(p.id).then(() => loadProjects());
     });
   }
   async function handleReorder(items: { id: number; parent_id: number | null; order_index: number }[]) {
@@ -164,7 +166,7 @@ export function ProjectTreePanel({
       onReorder={handleReorder}
       onDragActiveChange={onDragActiveChange}
       state={treeState}
-      onRetry={loadProjects}
+      onRetry={() => loadProjects()}
       aura={treeAura}
     />
   );
