@@ -186,7 +186,8 @@ window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
         { id: 501, task_id: id, title: "Шапочка", done: true, order_index: 0 },
         { id: 502, task_id: id, title: "Очки", done: false, order_index: 1 },
       ],
-      reminders: [],
+      // облик: напоминание у задачи — карточка показывает его (без облика мок прежний, эталоны e2e не трогаем)
+      reminders: document.documentElement.dataset.skin ? [{ id: 701, kind: "relative", offset_minutes: 15, at_time: null }] : [],
       subtasks: [
         { id: 601, title: "Купить абонемент", status: "todo", priority: "medium", project_id: base.project_id, due_date: TODAY, due_time: null },
         { id: 602, title: "Взять справку у врача", status: "todo", priority: "low", project_id: base.project_id, due_date: null, due_time: null },

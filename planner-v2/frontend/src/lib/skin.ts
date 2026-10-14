@@ -21,6 +21,19 @@ export function applySkinFromUrl(): void {
   else delete document.documentElement.dataset.skin;
 }
 
+/** Карточка задачи в облике — три варианта на стенде (?detail=1|2|3, помнит на вкладку): 1 «Плитки», 2 «Цифры» (как
+ *  карточка задачи AURA), 3 «Строки» (как шторка). Без облика или без выбора — null: разметка прежняя. */
+export type DetailVariant = "1" | "2" | "3";
+export function detailVariant(): DetailVariant | null {
+  if (!currentSkin()) return null;
+  try {
+    const q = new URLSearchParams(location.search).get("detail");
+    if (q && SKINS.includes(q)) sessionStorage.setItem("planner.detail", q);
+    const s = sessionStorage.getItem("planner.detail");
+    return s && SKINS.includes(s) ? (s as DetailVariant) : null;
+  } catch { return null; }
+}
+
 /** Прод (main.tsx): облик AURA «Бенто» включён всегда (Александр 14.10: «все нравится, выкладывай»).
  *  ?skin=0 — прежний облик на эту вкладку (запасной выход), ?skin=2 — снова AURA. Стенды зовут applySkinFromUrl. */
 export function applyDefaultSkin(): void {
