@@ -39,7 +39,7 @@ function atTop(target: Element | null): boolean {
 }
 
 function overlayOpen(): boolean {
-  return !!document.querySelector(".detail-overlay, .drawer, .qa-overlay, .qa-scrim");
+  return !!document.querySelector(".detail-overlay, .drawer, .qa-overlay, .qa-scrim, .sheet-backdrop");
 }
 
 export function PullToRefresh() {

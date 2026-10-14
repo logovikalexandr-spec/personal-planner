@@ -705,7 +705,7 @@ html[data-skin] .detail.aura-enter .dt-ring { animation: aura-ring 1100ms var(--
    (mobile/src/variants/a/a.css .v-sheet): почти непрозрачное стекло земли с кромкой, строки — едва светлее; главное
    действие («Готово») — белая пилюля; выбор (строка, день, вкладка) — светлая пилюля, не ember: выбор — не смысл.
    Смысловые цвета прежние: флажки приоритета, «сегодня» — ember, тепловая карта дней, «удалить» — красный. ══ */
-html[data-skin] .sheet-backdrop { background: rgba(2, 3, 8, 0.62); }
+html[data-skin] .sheet-dim { background: rgba(2, 3, 8, 0.62); }
 html[data-skin] .sheet {
   border-radius: 28px 28px 0 0; color: var(--aura-ink);
   background-color: rgba(6, 7, 13, 1);   /* непрозрачно: под листом — карточка, сквозь .97 проступал текст */
@@ -737,7 +737,7 @@ html[data-skin] .sheet :is(.picker-add, .picker-add .drawer-ico) { color: var(--
 /* выбор проекта — строки как в шторке (Александр 14.10: «проекты … не обозначены эмодзи как в шторке»): каретка слева,
    эмодзи на свечении цвета проекта (нет эмодзи — 📁, как в шторке), линии уровней, число открытых; без кольца статуса —
    выбор, не обзор */
-html[data-skin] .sheet:has(.pk-row) { gap: 0; }   /* строки плотно, как в шторке: линии дерева без разрывов, без зазора листа 12 px */
+html[data-skin] .sheet-body:has(.pk-row) { gap: 0; }   /* строки плотно, как в шторке: линии дерева без разрывов, без зазора листа 12 px */
 html[data-skin] .sheet .pk-row { position: relative; display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0; padding: 4px 12px 4px 0; }
 html[data-skin] .sheet .pk-row:not([data-depth="0"]) { min-height: 46px; }
 html[data-skin] .sheet .pk-row:not([data-depth="0"]) .pdw-caret { width: 16px; }

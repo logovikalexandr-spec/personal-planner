@@ -3,9 +3,9 @@ import { ProjectPickerSheet } from "../components/pickers";
 import type { Project } from "../types";
 
 // Dev-harness для behavior-proof picker'а БЕЗ сети и tg-auth.
-// Открывается по URL: ?harness=picker. tg() вне Telegram возвращает undefined — безопасно.
+// Открывается по URL: ?harness=picker (&state=long — сразу длинный список). tg() вне Telegram возвращает undefined — безопасно.
 
-type StateKey = "empty" | "loading" | "error" | "loaded" | "deep";
+type StateKey = "empty" | "loading" | "error" | "loaded" | "deep" | "long";
 
 const STATES: { key: StateKey; label: string }[] = [
   { key: "empty", label: "Пусто" },
@@ -13,6 +13,7 @@ const STATES: { key: StateKey; label: string }[] = [
   { key: "error", label: "Ошибка" },
   { key: "loaded", label: "Выбор" },
   { key: "deep", label: "Глубина" },
+  { key: "long", label: "Много" },
 ];
 
 function mk(id: number, name: string, parent_id: number | null, icon: string | null, extra: Partial<Project> = {}): Project {
@@ -41,8 +42,33 @@ const DEEP: Project[] = [
   mk(5, "Уровень 4 (clamp)", 4, "🧊"),
 ];
 
+// длинный список — выше экрана, как у владельца (лист во всю высоту: ползунок ниже статус-бара, содержимое листается)
+const LONG: Project[] = [
+  mk(1, "Семья", null, "👨‍👩‍👧", { open_count: 1 }),
+  mk(2, "Здоровье", null, "💚", { open_count: 8 }),
+  mk(3, "Питание", 2, "🥗"),
+  mk(4, "Глобальные цели", null, "🎯", { open_count: 5 }),
+  mk(5, "Духовность", null, "🕉️"),
+  mk(6, "Практики", 5, "🧘"),
+  mk(7, "Интеллект", null, "🧠", { open_count: 1 }),
+  mk(8, "Книги", 7, "📚"),
+  mk(9, "Социум", null, "🎭"),
+  mk(10, "Друзья", 9, "🤝"),
+  mk(11, "Отдых", null, "💆"),
+  mk(12, "Недвижимость", null, "🏛️", { open_count: 1 }),
+  mk(13, "Финансы", null, "💰", { open_count: 9 }),
+  mk(14, "EmployEx", null, "🌍", { open_count: 1 }),
+  mk(15, "Gorilla Business", null, "🦍"),
+  mk(16, "ZIMA", null, "🧊", { open_count: 8 }),
+  mk(17, "Маркетинг", 16, "📣"),
+  mk(18, "Ctok", null, "📦", { open_count: 1 }),
+  mk(19, "Личный бренд", null, "⭐"),
+];
+
+const START = new URLSearchParams(typeof location !== "undefined" ? location.search : "").get("state");
+
 export function PickerHarness() {
-  const [state, setState] = useState<StateKey>("loaded");
+  const [state, setState] = useState<StateKey>(STATES.some((s) => s.key === START) ? (START as StateKey) : "loaded");
   const [value, setValue] = useState<number | null>(null);
   // key пересоздаёт picker при смене состояния, сбрасывая внутренний «picked»
   const [seq, setSeq] = useState(0);
@@ -50,6 +76,7 @@ export function PickerHarness() {
   const projects =
     state === "empty" ? [] :
     state === "deep" ? DEEP :
+    state === "long" ? LONG :
     LOADED;
   const loading = state === "loading";
   const error = state === "error";
