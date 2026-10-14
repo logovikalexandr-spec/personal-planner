@@ -583,7 +583,7 @@ function StageSheet({ stage, project, stages, tasks }: { stage: Stage; project: 
   const stageTasks = tasks.filter((t) => t.stage_id === stage.id);
   const doneN = stageTasks.filter((t) => t.status === "done").length;
   return (
-    <div data-testid="gantt-stage-sheet" style={{ ["--c" as string]: c }}>
+    <div className="t3-sheet" data-testid="gantt-stage-sheet" style={{ ["--c" as string]: c }}>
       <div className="gsh-top">
         <span className="gsh-dot" />
         <div>
@@ -627,7 +627,7 @@ function MilestonePop({ pop, today, onClose }: { pop: { stage: Stage; x: number;
   const weeksLeft = s.milestone_date ? Math.max(0, Math.round(dayDiff(today, parseISO(s.milestone_date)) / 7)) : null;
   return (
     <Sheet onClose={onClose}>
-      <div data-testid="gantt-mile-pop" style={{ ["--c" as string]: pop.projColor }}>
+      <div className="t3-sheet" data-testid="gantt-mile-pop" style={{ ["--c" as string]: pop.projColor }}>
         <div className="gsh-top">
           <span className="gsh-dot" style={{ background: "var(--text)" }} />
           <div>
