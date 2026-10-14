@@ -11,7 +11,7 @@ import {
   parseMin, hhmm, clamp, snap15, layoutColumns, layoutOverlap,
   pointerToMinutes, defaultRange, normalizeRange,
 } from "../lib/timelineLayout";
-import { overlapMode } from "../lib/skin";
+import { overlapOn } from "../lib/skin";
 
 const LONGPRESS_MS = 220;       // удержание тела блока → «поднять» для переноса
 const CANCEL_PX = 12;           // сдвиг до long-press = это скролл, отменяем подъём (tolerance как у dnd-kit)
@@ -110,9 +110,9 @@ export const DayTimeline = memo(function DayTimeline({
 
   // Раскладка пересекающихся блоков по колонкам (Apple-стиль).
   const DRAFT_ID = -1; // sentinel id живого превью/черновика создания
-  // наложение вместо колонок — варианты на стенде (?tl=1|2|3); без выбора — колонки
-  const overlap = useMemo(() => overlapMode(), []);
-  const overlapIndent = overlap === "stack" ? (compact ? 14 : 28) : overlap === "rail" ? (compact ? 8 : 16) : compact ? 6 : 12;
+  // наложение вместо колонок («Шапка и полоса», выбор владельца 14.10) — в облике; без облика — колонки
+  const overlap = useMemo(() => overlapOn(), []);
+  const overlapIndent = compact ? 8 : 16;   // верхняя — правее канта нижней
   const cols = useMemo(() => {
     const blocks = timed.map((t) => {
       const s = parseMin(t.due_time)!;
@@ -120,7 +120,7 @@ export const DayTimeline = memo(function DayTimeline({
       return { id: t.id, startMin: s, endMin: e && e > s ? e : s + 60 };
     });
     if (draft) blocks.push({ id: DRAFT_ID, startMin: draft.startMin, endMin: draft.endMin });
-    return { columns: layoutColumns(blocks), places: overlap ? layoutOverlap(blocks, overlap, overlapIndent) : null };
+    return { columns: layoutColumns(blocks), places: overlap ? layoutOverlap(blocks, overlapIndent) : null };
   }, [timed, draft, overlap, overlapIndent]);
   const GUTTER = 4; // px между колонками
   // compact (колонка «Дни»): узкий lane — блоки почти во всю ширину, часы оверлеем.
@@ -589,12 +589,12 @@ export const DayTimeline = memo(function DayTimeline({
             return op && op.level > place.level && os > baseStart && os < m ? os : m;
           }, end) : end;
           const clearPx = Math.min(heightPx, ((coverMin - start) / 60) * HOUR_H);
-          const lines = overlap && !compact ? Math.max(1, Math.min(4, Math.floor((clearPx - 38) / 19))) : 1;
+          const lines = overlap && !compact ? Math.max(1, Math.min(4, Math.floor((clearPx - 31) / 19))) : 1;
           return (
             <div
               key={t.id}
               data-testid={`task-${t.id}`}
-              className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}${place && place.level > 0 ? " over" : ""}${place?.host && overlap !== "stack" ? ` host ${overlap}` : ""}${lines > 1 ? " wrap" : ""}`}
+              className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}${place && place.level > 0 ? " over" : ""}${place?.host ? " host" : ""}${lines > 1 ? " wrap" : ""}`}
               style={{
                 top: ((start - offsetMin) / 60) * HOUR_H + 1,
                 height: heightPx,
@@ -603,7 +603,7 @@ export const DayTimeline = memo(function DayTimeline({
                 background: c ? (place && place.level > 0 ? `linear-gradient(${c}22, ${c}22) var(--surface-2)` : `${c}22`) : "var(--surface-2)",
                 ["--c" as string]: c ?? "transparent",   // облик AURA: зарево блока цветом проекта
                 ["--lines" as string]: lines,
-                ["--head" as string]: `${Math.max(MIN_BLOCK_PX, Math.min(clearPx - 6, 36 + 19 * lines))}px`,   // шапка у rail/frame
+                ["--head" as string]: `${Math.max(MIN_BLOCK_PX, Math.min(clearPx - 6, compact ? 32 : 36 + 19 * lines))}px`,   // шапка host
                 ...laneStyle(t.id),
               }}
               onClick={(e) => {

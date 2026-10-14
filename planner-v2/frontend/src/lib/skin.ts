@@ -1,8 +1,6 @@
 // Облик AURA (редизайн 14.10): Planner — в одной семье с приложением AURA. Выбран вид 2 «Бенто» (варианты 1 и 3 — в git,
 // 1eee71f); в проде он включён всегда (applyDefaultSkin). Стенды: ?skin=2 (preview-app-mock), без параметра — прежний
 // облик, на нём эталоны e2e.
-import type { OverlapMode } from "./timelineLayout";
-
 export type Skin = "1" | "2" | "3";
 
 const KEY = "planner.skin";
@@ -23,16 +21,10 @@ export function applySkinFromUrl(): void {
   else delete document.documentElement.dataset.skin;
 }
 
-/** Наложение задач в ленте дня — три варианта на стенде (?tl=1|2|3, помнит на вкладку; ?tl=0 — снять): 1 «Внахлёст»,
- *  2 «Шапка и полоса», 3 «Рамка». Без выбора — null: прежние колонки. */
-export function overlapMode(): OverlapMode | null {
-  try {
-    const q = new URLSearchParams(location.search).get("tl");
-    if (q === "0") sessionStorage.removeItem("planner.tl");
-    else if (q && SKINS.includes(q)) sessionStorage.setItem("planner.tl", q);
-    const s = sessionStorage.getItem("planner.tl");
-    return s === "1" ? "stack" : s === "2" ? "rail" : s === "3" ? "frame" : null;
-  } catch { return null; }
+/** Наложение задач в ленте дня («Шапка и полоса», выбор владельца 14.10) — в облике AURA; без облика — прежние
+ *  колонки (на них эталоны e2e). */
+export function overlapOn(): boolean {
+  return currentSkin() != null;
 }
 
 /** Прод (main.tsx): облик AURA «Бенто» включён всегда (Александр 14.10: «все нравится, выкладывай»).

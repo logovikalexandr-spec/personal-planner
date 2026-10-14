@@ -81,13 +81,11 @@ export function layoutColumns(
   return res;
 }
 
-/** Наложение вместо колонок (владелец 14.10: «задача показывается вся целиком, а на нее накладывается другая»).
- *  Длинная задача — во всю ширину; начавшаяся позже внутри неё ложится сверху. Рядом (пополам) — только почти
- *  одновременный старт (< PARALLEL_MIN): иначе верхняя закрыла бы заголовок нижней.
- *  stack — «Внахлёст»: верхняя сдвинута на indent px, нижняя видна карточкой за ней; rail — «Шапка и полоса»: от
- *  нижней остаются шапка и полоса слева, верхняя — правее полосы; frame — «Рамка»: нижняя — рамка-период, верхняя —
- *  внутри неё с отступом indent px с обеих сторон. host — у блока есть лежащие сверху (rail/frame рисуют его иначе). */
-export type OverlapMode = "stack" | "rail" | "frame";
+/** Наложение вместо колонок (владелец 14.10: «задача показывается вся целиком, а на нее накладывается другая»;
+ *  выбор «Шапка и полоса» — решение planner-timeline-overlap-rail; «Внахлёст» и «Рамка» — в git 65b4d19).
+ *  Длинная задача — во всю ширину; начавшаяся позже внутри неё ложится сверху, правее канта на indent px — от нижней
+ *  видны шапка и кант. Рядом (пополам) — только почти одновременный старт (< PARALLEL_MIN): иначе верхняя закрыла бы
+ *  заголовок нижней. host — у блока есть лежащие сверху (рисуется шапкой и кантом). */
 export const PARALLEL_MIN = 30;
 
 /** Место блока: край = доля ширины дорожки + px (left = f0·W + p0, right = f1·W + p1); level — над кем лежит. */
@@ -95,7 +93,6 @@ export interface BlockPlace { f0: number; p0: number; f1: number; p1: number; le
 
 export function layoutOverlap(
   blocks: { id: number; startMin: number; endMin: number }[],
-  mode: OverlapMode,
   indent: number,
   gutter = 4,
 ): Map<number, BlockPlace> {
@@ -125,10 +122,7 @@ export function layoutOverlap(
   for (const n of nodes) {
     if (n.place) continue;
     const p = n.parent?.place;
-    let base: Omit<BlockPlace, "level" | "host">;
-    if (!p) base = { f0: 0, p0: 0, f1: 1, p1: 0 };
-    else if (mode === "frame") base = { f0: p.f0, p0: p.p0 + indent, f1: p.f1, p1: p.p1 - indent };
-    else base = { f0: p.f0, p0: p.p0 + indent, f1: p.f1, p1: p.p1 };
+    const base = p ? { f0: p.f0, p0: p.p0 + indent, f1: p.f1, p1: p.p1 } : { f0: 0, p0: 0, f1: 1, p1: 0 };
     const k = n.group.length;
     n.group.forEach((g, i) => {
       const at = (x: number, y: number, t: number) => x + (y - x) * t;
