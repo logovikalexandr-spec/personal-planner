@@ -6,11 +6,15 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import type { Project } from "../types";
-import { childCountMap, flatten, indentFor, type FlatProject } from "../lib/projectTree";
+import { childCountMap, flatten, indentFor, MAX_DEPTH, type FlatProject } from "../lib/projectTree";
+import { goalLate, type ProjectHealth } from "../lib/projectHealth";
 import { IcoChevron, IcoMore, IcoPin } from "./icons";
 import { tg } from "../telegram";
 
 export type { FlatProject };
+
+/** Облик AURA: статусы проектов для колец и сегодняшняя дата (null — прежний облик). */
+export interface TreeAura { health: Map<number, ProjectHealth>; today: string }
 
 function arrayMoveLocal<T>(arr: T[], from: number, to: number): T[] {
   const copy = arr.slice();
@@ -24,8 +28,77 @@ function Icon({ p }: { p: Project }) {
   return <span style={{ fontSize: 18, lineHeight: 1 }}>{p.icon ?? "📁"}</span>;
 }
 
+/* ── облик AURA: строка как в шторке «Жизни» (mobile/src/variants/a/el/lifedrawer.js) — каретка слева, кольцо статуса
+   вокруг значка, имя и подпись (шанс цели, срок, просрочено), число открытых; линии дерева — по уровням ── */
+const AURA_STEP = 36;       // отступ уровня, px
+const AURA_LINE = 10;       // линия уровня — левее начала строки ребёнка
+const FALLBACK = "var(--text-muted)";   // у проекта и предков нет цвета
+const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+const dmy = (iso: string) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso); return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]}` : ""; };
+
+interface RowAura { health?: ProjectHealth; today: string; color: string; last: boolean; rails: boolean[] }
+
+/** Кольцо вокруг значка: налив — доля, цвет — статус (тепловая карта Planner); тихо — пунктирная дорожка. */
+function Ring({ p, h, size }: { p: Project; h?: ProjectHealth; size: number }) {
+  const st = 3, r = (size - st) / 2, c = size / 2;
+  const len = h?.pct == null ? 0 : Math.max(4, h.pct);
+  return (
+    <span className="pdw-rg" data-tone={h?.tone ?? "calm"} title={h?.why} style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle className="pdw-track" cx={c} cy={c} r={r} strokeWidth={st} />
+        {len > 0 && (
+          <circle className="pdw-arc" cx={c} cy={c} r={r} pathLength={100} strokeWidth={st} strokeLinecap="round"
+            strokeDasharray={`${Math.max(len - 3, 0.5).toFixed(1)} 200`} transform={`rotate(-88.5 ${c} ${c})`} />
+        )}
+      </svg>
+      <span className="pdw-emo"><i className="pdw-glow" /><span>{p.icon ?? "📁"}</span></span>
+    </span>
+  );
+}
+
+/** Подпись под именем: шанс цели и срок словами, просроченные по поддереву. */
+function subLine(p: Project, h: ProjectHealth | undefined, today: string): JSX.Element[] {
+  const out: JSX.Element[] = [];
+  if (p.success_probability != null) out.push(<b key="ch" className="pdw-ch num">{Math.round(p.success_probability)}%</b>);
+  if (p.target_date) {
+    const wl = p.weeks_left;
+    out.push(goalLate(p, today)
+      ? <span key="t" className="pdw-late">срок прошёл</span>
+      : <span key="t">{wl != null && wl > 0 ? `${wl} нед` : `до ${dmy(p.target_date)}`}</span>);
+  }
+  if (h?.late) out.push(<span key="l" className="pdw-late">{h.late} просрочено</span>);
+  return out.flatMap((el, i) => (i ? [<span key={`s${i}`} aria-hidden="true">·</span>, el] : [el]));
+}
+
+/** Линии дерева: last — последний ребёнок у родителя (└), rails[k] — линия уровня k+1 идёт дальше вниз. */
+function treeGuides(flat: FlatProject[]): { last: boolean; rails: boolean[] }[] {
+  const lastAt = new Map<number | null, number>();
+  flat.forEach((p, i) => lastAt.set(p.parent_id ?? null, i));
+  const stack: boolean[] = [];
+  return flat.map((p, i) => {
+    const last = lastAt.get(p.parent_id ?? null) === i;
+    stack.length = p.depth;
+    const rails = stack.slice(1).map((l) => !l);
+    stack.push(last);
+    return { last, rails };
+  });
+}
+
+/** Цвет проекта: свой, иначе родителя (как в шторке «Жизни»). */
+function colorMap(projects: Project[]): Map<number, string> {
+  const byId = new Map(projects.map((p) => [p.id, p]));
+  const out = new Map<number, string>();
+  for (const p of projects) {
+    let cur: Project | undefined = p;
+    const seen = new Set<number>();
+    while (cur && !cur.color && cur.parent_id != null && !seen.has(cur.id)) { seen.add(cur.id); cur = byId.get(cur.parent_id); }
+    out.set(p.id, cur?.color || FALLBACK);
+  }
+  return out;
+}
+
 const Row = memo(function Row({
-  item, isActiveSelected, hasChildren, expanded, count, onSelect, onToggle, onMenu,
+  item, isActiveSelected, hasChildren, expanded, count, onSelect, onToggle, onMenu, aura,
 }: {
   item: FlatProject;
   isActiveSelected: boolean;
@@ -35,6 +108,7 @@ const Row = memo(function Row({
   onSelect: (p: FlatProject) => void;
   onToggle: (id: number) => void;
   onMenu: (p: FlatProject) => void;
+  aura?: RowAura;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: item.id });
@@ -49,6 +123,42 @@ const Row = memo(function Row({
 
   const stop = (e: SyntheticEvent) => e.stopPropagation();
   const stopActivators = { onPointerDown: stop, onTouchStart: stop, onMouseDown: stop };
+
+  if (aura) {
+    const d = Math.min(item.depth, MAX_DEPTH);
+    const sub = subLine(item, aura.health, aura.today);
+    return (
+      <div
+        ref={setNodeRef}
+        className={`tree-row pdw-row ${isActiveSelected ? "active" : ""} ${isDragging ? "lifted" : ""}`}
+        data-depth={d}
+        style={{ ...style, paddingLeft: d * AURA_STEP, ["--c" as string]: aura.color }}
+        {...attributes}
+        {...listeners}
+        onClick={() => onSelect(item)}
+      >
+        {aura.rails.map((on, k) => (on ? <i key={k} className="pdw-rail" style={{ left: (k + 1) * AURA_STEP - AURA_LINE }} /> : null))}
+        {d > 0 && <i className={`pdw-elbow ${aura.last ? "last" : ""}`} style={{ left: d * AURA_STEP - AURA_LINE }} />}
+        {hasChildren ? (
+          <button className="pdw-caret" {...stopActivators} onClick={(e) => { stop(e); onToggle(item.id); }}
+            aria-expanded={expanded} aria-label={`${expanded ? "Свернуть" : "Развернуть"} ${item.name}`}>
+            <IcoChevron />
+          </button>
+        ) : <i className="pdw-caret" />}
+        <span className="pdw-main">
+          <Ring p={item} h={aura.health} size={d ? 32 : 40} />
+          <span className="pdw-tt">
+            <b>{item.pinned && <span className="tree-pin"><IcoPin /></span>}{item.name}</b>
+            {sub.length > 0 && <span className="pdw-sub">{sub}</span>}
+          </span>
+          {count > 0 && <b className="pdw-n num">{count}</b>}
+        </span>
+        <button className="pdw-more" {...stopActivators} onClick={(e) => { stop(e); onMenu(item); }} aria-label="Меню">
+          <IcoMore />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -81,7 +191,7 @@ export type TreeLoadState = "loading" | "error" | "ready";
 
 export function ProjectTree({
   projects, activeProjectId, expanded, subtreeCount, onSelect, onToggle, onMenu, onReorder, onDragActiveChange,
-  state = "ready", onRetry,
+  state = "ready", onRetry, aura = null,
 }: {
   projects: Project[];
   activeProjectId: number | null;
@@ -96,6 +206,8 @@ export function ProjectTree({
   state?: TreeLoadState;
   /** Повтор загрузки в состоянии ошибки. */
   onRetry?: () => void;
+  /** Облик AURA: кольца статуса и линии дерева (шторка как у «Жизни»). */
+  aura?: TreeAura | null;
 }) {
   const [activeId, setActiveId] = useState<number | null>(null);
 
@@ -117,6 +229,8 @@ export function ProjectTree({
   const flat = useMemo(() => flatten(projects, { expanded }), [projects, expanded]);
 
   const childCount = useMemo(() => childCountMap(projects), [projects]);
+  const guides = useMemo(() => (aura ? treeGuides(flat) : null), [aura, flat]);
+  const colors = useMemo(() => (aura ? colorMap(projects) : null), [aura, projects]);
 
   const ids = flat.map((i) => i.id);
 
@@ -177,7 +291,7 @@ export function ProjectTree({
       onDragCancel={() => { setActiveId(null); onDragActiveChange?.(false); }}
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        {flat.map((item) => (
+        {flat.map((item, i) => (
           <Row
             key={item.id}
             item={item}
@@ -188,6 +302,9 @@ export function ProjectTree({
             onSelect={onSelect}
             onToggle={onToggle}
             onMenu={onMenu}
+            aura={aura && guides && colors ? {
+              health: aura.health.get(item.id), today: aura.today, color: colors.get(item.id) ?? FALLBACK, ...guides[i],
+            } : undefined}
           />
         ))}
       </SortableContext>
