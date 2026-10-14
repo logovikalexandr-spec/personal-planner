@@ -26,6 +26,17 @@ test("FAB-пилюля на Задачах = «Список» (реальный 
   await expect(page.locator(".fab-secondary")).toHaveText("Список");
 });
 
+// Александр 15.10: «не работает кнопка сегодня… что значит эта цифра 1» — плитка дня была div без действия.
+test("облик AURA: тап по плитке «Сегодня» → список дня, «Просрочено» раскрыто, задачи со временем видны", async ({ page }) => {
+  await page.goto(`${APP}?skin=2`);
+  const day = page.getByTestId("hero-day");
+  await expect(day).toHaveAttribute("aria-label", /просрочено 1/);
+  await day.click();
+  await expect(page.locator(".today h1")).toHaveText("Сегодня");
+  await expect(page.getByTestId("overdue-group")).toContainText("Просроченный отчёт");
+  await expect(page.getByTestId("timed-section")).toHaveText(/По времени · \d+/);
+});
+
 // ── COVERAGE-DEFER ──
 // Списки в шторке (бургер→ProjectTreePanel) — открытие/контент не покрыты тут.
 // Привычки-таб в этом моке падает (форма мок-данных heat, не дрейф App) — отдельный мок нужен.
