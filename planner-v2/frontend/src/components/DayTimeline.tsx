@@ -8,9 +8,10 @@ import type { Project, Task } from "../types";
 import { isAlexTask } from "../lib/owner";
 import {
   HOUR_H, STEP_MIN, PX_PER_MIN, DAY_END, MIN_BLOCK_PX,
-  parseMin, hhmm, clamp, snap15, layoutColumns,
+  parseMin, hhmm, clamp, snap15, layoutColumns, layoutOverlap,
   pointerToMinutes, defaultRange, normalizeRange,
 } from "../lib/timelineLayout";
+import { overlapMode } from "../lib/skin";
 
 const LONGPRESS_MS = 220;       // удержание тела блока → «поднять» для переноса
 const CANCEL_PX = 12;           // сдвиг до long-press = это скролл, отменяем подъём (tolerance как у dnd-kit)
@@ -109,6 +110,9 @@ export const DayTimeline = memo(function DayTimeline({
 
   // Раскладка пересекающихся блоков по колонкам (Apple-стиль).
   const DRAFT_ID = -1; // sentinel id живого превью/черновика создания
+  // наложение вместо колонок — варианты на стенде (?tl=1|2|3); без выбора — колонки
+  const overlap = useMemo(() => overlapMode(), []);
+  const overlapIndent = overlap === "stack" ? (compact ? 14 : 28) : overlap === "rail" ? (compact ? 8 : 16) : compact ? 6 : 12;
   const cols = useMemo(() => {
     const blocks = timed.map((t) => {
       const s = parseMin(t.due_time)!;
@@ -116,13 +120,24 @@ export const DayTimeline = memo(function DayTimeline({
       return { id: t.id, startMin: s, endMin: e && e > s ? e : s + 60 };
     });
     if (draft) blocks.push({ id: DRAFT_ID, startMin: draft.startMin, endMin: draft.endMin });
-    return layoutColumns(blocks);
-  }, [timed, draft]);
+    return { columns: layoutColumns(blocks), places: overlap ? layoutOverlap(blocks, overlap, overlapIndent) : null };
+  }, [timed, draft, overlap, overlapIndent]);
   const GUTTER = 4; // px между колонками
   // compact (колонка «Дни»): узкий lane — блоки почти во всю ширину, часы оверлеем.
   const LANE_LEFT = compact ? 6 : 56;
   const LANE_RIGHT = compact ? 4 : 8;
-  function laneStyle(colIndex: number, colCount: number): React.CSSProperties {
+  function laneStyle(id: number): React.CSSProperties {
+    const pl = cols.places?.get(id);
+    if (pl) {
+      const W = `(100% - ${LANE_LEFT + LANE_RIGHT}px)`;
+      return {
+        left: `calc(${LANE_LEFT}px + ${W} * ${pl.f0} + ${pl.p0}px)`,
+        width: `calc(${W} * ${pl.f1 - pl.f0} + ${pl.p1 - pl.p0}px)`,
+        right: "auto",
+        ["--lvl" as string]: Math.min(pl.level, 4),
+      };
+    }
+    const { colIndex, colCount } = cols.columns.get(id) ?? { colIndex: 0, colCount: 1 };
     return {
       left: `calc(${LANE_LEFT}px + (100% - ${LANE_LEFT + LANE_RIGHT}px) * ${colIndex / colCount} + ${colIndex ? GUTTER : 0}px)`,
       width: `calc((100% - ${LANE_LEFT + LANE_RIGHT}px) * ${1 / colCount} - ${colCount > 1 ? GUTTER : 0}px)`,
@@ -564,21 +579,32 @@ export const DayTimeline = memo(function DayTimeline({
           const prio = priorityColor(t.priority); // кант строго по приоритету; none → нет цвета
           const proj = t.project_id != null ? byId.get(t.project_id) : undefined;
           const enabled = !!onResize && !closed;
-          const lay = cols.get(t.id) ?? { colIndex: 0, colCount: 1 };
+          const place = cols.places?.get(t.id);
           const heightPx = Math.max((dur / 60) * HOUR_H - 2, MIN_BLOCK_PX);
           const short = heightPx < 40; // короткий блок (≤~30мин): обе строки не влезают → центрируем заголовок
+          // наложение: высокий блок — заголовок в несколько строк, не обрезкой; верхний — непрозрачный
+          // строк — сколько влезает до старта первой задачи, что ляжет сверху (её край закроет текст)
+          const coverMin = place ? timed.reduce((m, o) => {
+            const op = cols.places?.get(o.id), os = parseMin(o.due_time)!;
+            return op && op.level > place.level && os > baseStart && os < m ? os : m;
+          }, end) : end;
+          const clearPx = Math.min(heightPx, ((coverMin - start) / 60) * HOUR_H);
+          const lines = overlap && !compact ? Math.max(1, Math.min(4, Math.floor((clearPx - 38) / 19))) : 1;
           return (
             <div
               key={t.id}
               data-testid={`task-${t.id}`}
-              className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}`}
+              className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}${place && place.level > 0 ? " over" : ""}${place?.host && overlap !== "stack" ? ` host ${overlap}` : ""}${lines > 1 ? " wrap" : ""}`}
               style={{
                 top: ((start - offsetMin) / 60) * HOUR_H + 1,
                 height: heightPx,
                 borderLeftColor: prio ?? "transparent",
-                background: c ? `${c}22` : "var(--surface-2)",
+                // верхний при наложении — непрозрачный (тинт поверх --surface-2), иначе тексты просвечивают
+                background: c ? (place && place.level > 0 ? `linear-gradient(${c}22, ${c}22) var(--surface-2)` : `${c}22`) : "var(--surface-2)",
                 ["--c" as string]: c ?? "transparent",   // облик AURA: зарево блока цветом проекта
-                ...laneStyle(lay.colIndex, lay.colCount),
+                ["--lines" as string]: lines,
+                ["--head" as string]: `${Math.max(MIN_BLOCK_PX, Math.min(clearPx - 6, 36 + 19 * lines))}px`,   // шапка у rail/frame
+                ...laneStyle(t.id),
               }}
               onClick={(e) => {
                 e.stopPropagation();
@@ -615,7 +641,7 @@ export const DayTimeline = memo(function DayTimeline({
                 onPointerCancel={enabled ? onDragUp : undefined}
               >
                 <div className="bt-row">
-                  <div className="bt">{proj?.icon ? `${proj.icon} ` : ""}{t.title}</div>
+                  <div className="bt">{proj?.icon ? `${proj.icon}\u00a0` : ""}{t.title}</div>
                   {isAlexTask(t) && <span className="own-pill own-pill-xs mono" aria-label="Делает AURA">AURA</span>}
                 </div>
                 <div className="bm">
@@ -658,7 +684,7 @@ export const DayTimeline = memo(function DayTimeline({
             style={{
               top: ((snap15(drag.startMin) - offsetMin) / 60) * HOUR_H + 1,
               height: Math.max(((snap15(drag.endMin) - snap15(drag.startMin)) / 60) * HOUR_H - 2, MIN_BLOCK_PX),
-              ...laneStyle(cols.get(DRAFT_ID)?.colIndex ?? 0, cols.get(DRAFT_ID)?.colCount ?? 1),
+              ...laneStyle(DRAFT_ID),
             }}
           >
             <span className="cal-draft-time">{hhmm(snap15(drag.startMin))}–{hhmm(snap15(drag.endMin))}</span>
@@ -667,13 +693,12 @@ export const DayTimeline = memo(function DayTimeline({
 
         {/* draft-блок с инлайн-инпутом (state живёт в Today) */}
         {draft && (() => {
-          const lay = cols.get(DRAFT_ID) ?? { colIndex: 0, colCount: 1 };
           const top = ((draft.startMin - offsetMin) / 60) * HOUR_H + 1;
           const height = Math.max(((draft.endMin - draft.startMin) / 60) * HOUR_H - 2, 44);
           return (
             <div
               className={`cal-draft ${draft.state === "saving" ? "saving" : ""} ${draft.state === "error" ? "error" : ""}`}
-              style={{ top, height, ...laneStyle(lay.colIndex, lay.colCount) }}
+              style={{ top, height, ...laneStyle(DRAFT_ID) }}
             >
               {draft.state === "editing" && onDraftResize && (
                 <div className="cal-resize top" onPointerDown={(e) => onDraftEdgeDown(e, "top")}

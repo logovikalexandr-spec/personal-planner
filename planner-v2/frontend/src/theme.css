@@ -628,6 +628,23 @@ body.wl-active .fab { display: none; }
 .cal-block.done { opacity: 0.5; }
 /* выполнено: дорисовать зачёркивание (линия слева направо) + приглушить заголовок */
 .cal-block.done .bt, .cal-block.wontdo .bt { background-size: 100% 1.5px; color: var(--text-muted); }
+/* наложение вместо колонок (варианты на стенде ?tl=1|2|3, lib/timelineLayout layoutOverlap): поздняя задача лежит
+   поверх длинной — непрозрачная, с вырезом цвета земли по краю; высокий блок — заголовок в --lines строк, не обрезкой */
+.cal-block { z-index: var(--lvl, auto); }
+.cal-block.over { border-top: 2px solid var(--bg); border-right: 2px solid var(--bg); border-bottom: 2px solid var(--bg); }
+/* rail/frame: у нижней — шапка (--head) и кант; тело прозрачное — сетка и свободное время видны; frame — ещё кромка */
+.cal-block.host { background-size: 100% var(--head) !important; background-repeat: no-repeat !important; box-shadow: none; }
+.cal-block.host.frame { box-shadow: inset 0 0 0 1px var(--border); }
+/* сделанная сверху не просвечивает: гасим содержимое, не весь блок */
+.cal-block.over.done { opacity: 1; }
+.cal-block.over.done > * { opacity: 0.5; }
+.cal-block.wrap .bt-row { align-items: flex-start; }
+.cal-block.wrap .bt {
+  white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines);
+  line-height: 1.25;
+}
+/* зачёркивание фоном рисует одну линию на весь блок — у заголовка в несколько строк зачёркиваем текстом */
+.cal-block.wrap.done .bt, .cal-block.wrap.wontdo .bt { background-size: 0 0; text-decoration: line-through; text-decoration-thickness: 1.5px; }
 /* блок таймлайна: без выделения/копирования текста при зажатии (перенос/ресайз) */
 .cal-block {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
