@@ -38,8 +38,9 @@ function atTop(target: Element | null): boolean {
   return (window.scrollY || document.documentElement.scrollTop || 0) <= 0;
 }
 
+// шторка всегда в разметке (Drawer.tsx) — мешает только открытая или ведомая пальцем
 function overlayOpen(): boolean {
-  return !!document.querySelector(".detail-overlay, .drawer, .qa-overlay, .qa-scrim, .sheet-backdrop");
+  return !!document.querySelector('.detail-overlay, .drawer-root:not([data-open="false"]), .qa-overlay, .qa-scrim, .sheet-backdrop');
 }
 
 export function PullToRefresh() {
