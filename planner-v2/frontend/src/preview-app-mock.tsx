@@ -93,6 +93,46 @@ if (document.documentElement.dataset.skin) {
     ai_notes: [{ date: d(-1), type: "risk", text: "Отстаёшь: анализы не сданы — блокируют этап 2" }] });
   Object.assign(PROJECTS[2], { success_probability: 85, target_date: d(70), weeks_left: 10, ai_notes: [] });
 }
+// ?projects=life — дерево проектов как в проде (снимок 14.10 из /api/life AURA), чтобы шторку сверять со шторкой «Жизни»;
+// просроченные — выдуманные (2 у ZIMA, 1 у «Финансов»): показать красное состояние
+if (new URLSearchParams(location.search).get("projects") === "life") {
+  type L = [number, string, number | null, number, string | null, string | null, number, number | null, string | null, number | null];
+  const LIFE: L[] = [
+    [21, "Семья", null, 0, "#d4499a", "🧑‍🧑‍🧒‍🧒", 1, null, null, null],
+    [3, "Здоровье", null, 1, "#4FB477", "💚", 2, null, null, null],
+    [2, "Глобальные цели", null, 2, "#E5564B", "🎯", 5, null, null, null],
+    [10, "Духовность", null, 3, "#7249d4", "🕉️", 0, null, null, null],
+    [11, "Интеллект", null, 4, "#E5564B", "🧠", 1, null, null, null],
+    [12, "Социум", null, 5, "#9B6BE0", "🎭", 0, null, null, null],
+    [20, "Отдых", null, 6, "#c7d449", "💆🏻‍♂️", 0, null, null, null],
+    [9, "Недвижимость", null, 7, "#9B6BE0", "🏛️", 1, null, null, null],
+    [7, "Финансы", null, 8, "#E0B341", "💰", 9, null, null, null],
+    [28, "EmployEx", null, 9, "#4974d4", "🌎", 1, null, null, null],
+    [27, "Gorilla Business", null, 10, "#49d464", "🦍", 0, null, null, null],
+    [8, "ZIMA", null, 11, "#3C8EEE", "🧊", 7, null, "2026-09-30", -2],
+    [22, "Ctok", null, 12, "#d48e49", "📦", 1, null, null, null],
+    [14, "Личный бренд", null, 13, "#E0B341", "⭐", 0, null, null, null],
+    [15, "Прочее", null, 14, "#7C8794", "📋", 0, null, null, null],
+    [25, "AI-система апгрейд", null, 15, "#EE8A3C", "🤖", 10, null, null, null],
+    [5, "Физическое", 3, 0, "#63d449", "🔋", 4, null, null, null],
+    [6, "Внешнее", 3, 1, null, "💆", 0, null, null, null],
+    [4, "Спорт", 3, 2, null, "🏋️", 2, null, null, null],
+    [23, "Набор массы → 95 кг", 4, 0, "#EE8A3C", "💪", 0, 65, "2027-06-01", 32],
+    [16, "Бухгалтерия", 8, 0, "#E5564B", "🔥", 0, null, null, null],
+    [17, "Внутренняя работа", 10, 0, "#C77DA8", "🧩", 0, null, null, null],
+    [13, "Курсы", 11, 13, "#3C8EEE", "📚", 0, null, null, null],
+    [29, "Личные отношения", 12, 0, "#cd49d4", "💕", 0, null, null, null],
+    [26, "Веха: 85 кг к осени", 23, 1, null, null, 0, null, "2026-10-01", -2],
+  ];
+  PROJECTS.splice(0, PROJECTS.length,
+    ...LIFE.map(([id, name, parent_id, order_index, color, icon, open_count, success_probability, target_date, weeks_left]) =>
+      ({ id, name, slug: `p${id}`, is_inbox: false, parent_id, open_count, color, icon, pinned: false, order_index,
+         success_probability, target_date, weeks_left } as Project)),
+    { id: 1, name: "Входящие", slug: "inbox", is_inbox: true, parent_id: null, open_count: 2, color: null, icon: null, pinned: false, order_index: 99 });
+  const late = (id: number, project_id: number, title: string, days_late: number) =>
+    ({ id, title, status: "todo", priority: "high", project_id, due_date: "2026-10-10", due_time: null, end_date: null, end_time: null, has_reminders: false, days_late } as Task);
+  OVERDUE.splice(0, OVERDUE.length, late(91, 8, "Сверить кассу ZIMA", 4), late(92, 8, "Ответить мастерам", 3), late(93, 7, "Оплатить счёт", 2));
+}
 
 const HABITS = [
   { id: 1, name: "Зарядка + валик", color: "#5B8DEF", mark_type: "check", target: null, unit: null, step: null, done_today: true, streak: 12, week: [true, true, true, true, true, false, false], week_done: 5, today_value: 1, heat_level: 4, heat7: [4, 4, 3, 4, 4, 0, 0] },

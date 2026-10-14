@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createProject, deleteProject, getCounts, getProjects, patchProject, reorderProjects } from "../api";
+import { createProject, deleteProject, getCounts, getProjects, getTasks, patchProject, reorderProjects } from "../api";
 import { canHaveChild, subtreeCountMap } from "../lib/projectTree";
+import { lateCounts, projectHealthMap } from "../lib/projectHealth";
+import { clientToday } from "../lib/clientDate";
+import { currentSkin } from "../lib/skin";
 import { IcoAll, IcoInbox, IcoNext7, IcoOverdue, IcoPlus, IcoTodaySmall, IcoTomorrow } from "./icons";
-import { ProjectTree, type TreeLoadState } from "./ProjectTree";
+import { ProjectTree, type TreeAura, type TreeLoadState } from "./ProjectTree";
 import { ProjectMenu } from "./ProjectMenu";
 import { ProjectSheet, type ProjectFormValue } from "./ProjectSheet";
 import { confirmDialog } from "../lib/confirm";
@@ -61,6 +64,9 @@ export function ProjectTreePanel({
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [menuFor, setMenuFor] = useState<Project | null>(null);
   const didInitExpand = useRef(false);
+  // Облик AURA: шторка как у «Жизни» — кольца статуса проектов (просроченные — из списка «Просрочено»)
+  const aura = currentSkin() != null;
+  const [late, setLate] = useState<Map<number, number>>(new Map());
 
   function loadProjects() {
     setTreeState("loading");
@@ -84,8 +90,14 @@ export function ProjectTreePanel({
   useEffect(() => {
     getCounts().then(setCounts).catch(() => setCounts(null));
     loadProjects();
+    if (aura) getTasks("overdue").then((ts) => setLate(lateCounts(ts))).catch(() => setLate(new Map()));
   }, []);
 
+  const today = clientToday();
+  const treeAura = useMemo<TreeAura | null>(
+    () => (aura ? { health: projectHealthMap(projects, late, today), today } : null),
+    [aura, projects, late, today],
+  );
   const subtree = useMemo(() => subtreeCountMap(projects), [projects]);
   const subtreeCount = (id: number) => subtree.get(id) ?? 0;
 
@@ -140,13 +152,41 @@ export function ProjectTreePanel({
     try { await reorderProjects(items); } catch { loadProjects(); }
   }
 
+  const tree = (
+    <ProjectTree
+      projects={projects}
+      activeProjectId={activeProjectId}
+      expanded={expanded}
+      subtreeCount={subtreeCount}
+      onSelect={(p) => selectList({ kind: "project", id: p.id, title: p.name })}
+      onToggle={toggle}
+      onMenu={(p) => setMenuFor(p)}
+      onReorder={handleReorder}
+      onDragActiveChange={onDragActiveChange}
+      state={treeState}
+      onRetry={loadProjects}
+      aura={treeAura}
+    />
+  );
+  const auraDrawer = aura && variant === "drawer";
+
   return (
     <>
+      {auraDrawer && (
+        // шапка как у шторки AURA: имя и состояние дня — сегодня (ember), просрочено (красный)
+        <div className="pdw-head">
+          <b>Planner</b>
+          <span className="pdw-st">
+            <i /><span>{counts ? <>сегодня {counts.today}{counts.overdue > 0 && <> · <em>просрочено {counts.overdue}</em></>}</> : "…"}</span>
+          </span>
+        </div>
+      )}
       <div className="drawer-section">{SMART_SECTION_LABEL}</div>
       {SMART.map(({ key, title, Ico }) => (
         <div
           key={key}
           className={`drawer-row ${isActiveSmart(key) ? "active" : ""}`}
+          data-key={key}
           onClick={() => selectList({ kind: "smart", key, title })}
         >
           <span className="drawer-ico"><Ico /></span>
@@ -157,23 +197,17 @@ export function ProjectTreePanel({
 
       <div className="drawer-sep" />
       <div className="drawer-section">Проекты</div>
-      <ProjectTree
-        projects={projects}
-        activeProjectId={activeProjectId}
-        expanded={expanded}
-        subtreeCount={subtreeCount}
-        onSelect={(p) => selectList({ kind: "project", id: p.id, title: p.name })}
-        onToggle={toggle}
-        onMenu={(p) => setMenuFor(p)}
-        onReorder={handleReorder}
-        onDragActiveChange={onDragActiveChange}
-        state={treeState}
-        onRetry={loadProjects}
-      />
-      <div className="drawer-row drawer-add" onClick={() => setSheet({ mode: "create", parentId: null })}>
-        <span className="drawer-ico"><IcoPlus /></span>
-        <span className="drawer-label">Проект</span>
-      </div>
+      {aura ? <div className="pdw-panel">{tree}</div> : tree}
+      {auraDrawer ? (
+        <div className="pdw-foot">
+          <button className="pdw-new" onClick={() => setSheet({ mode: "create", parentId: null })}><IcoPlus />Новый проект</button>
+        </div>
+      ) : (
+        <div className="drawer-row drawer-add" onClick={() => setSheet({ mode: "create", parentId: null })}>
+          <span className="drawer-ico"><IcoPlus /></span>
+          <span className="drawer-label">Проект</span>
+        </div>
+      )}
 
       {menuFor && (
         <ProjectMenu
