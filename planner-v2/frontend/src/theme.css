@@ -1099,6 +1099,9 @@ body.wl-active .fab { display: none; }
   padding-top: env(safe-area-inset-top);
 }
 .detail-top { display: flex; align-items: center; padding: var(--s2) var(--s3); flex: 0 0 auto; }
+/* свайп «назад» (lib/drawerSwipe.ts): карточка уезжает вправо, прежний экран под ней в тени, которая светлеет */
+.swipe-back-shade { position: fixed; top: 0; left: 0; right: 0; height: 100vh; background: #000; pointer-events: none; }
+.swipe-back-live { box-shadow: -10px 0 32px rgba(0, 0, 0, 0.45); }
 .detail-ic {
   width: 38px; height: 38px; appearance: none; border: none; background: none;
   color: var(--text-muted); cursor: pointer; display: flex; align-items: center; justify-content: center;

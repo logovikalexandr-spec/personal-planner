@@ -185,14 +185,14 @@ function AppMain() {
     if (!same) setViewing(a); // тот же = просто закрыть (no-op перезагрузки), закрытие делает Drawer
   }
 
-  // Шторка за пальцем — как в AURA (lib/drawerSwipe.ts): вправо из любого места — выезжает, влево — уезжает.
-  // Выкл при быстром добавлении и открытой задаче, во время переноса проекта в шторке.
+  // Свайп вправо (lib/drawerSwipe.ts): у экрана есть «‹» — назад (карточка задачи уезжает за пальцем, «Сегодня» списком —
+  // к таймлайну), нет — шторка, как в AURA; влево — уезжает. Выкл при быстром добавлении и во время переноса проекта.
   const drawerRootRef = useRef<HTMLDivElement>(null);
   const drawerPanelRef = useRef<HTMLDivElement>(null);
   const drawerBackdropRef = useRef<HTMLDivElement>(null);
   const projDragRef = useRef(false);
   const swipeGate = useRef({ open: false, blocked: false });
-  swipeGate.current = { open: drawerOpen, blocked: quickOpen || openTaskId != null };
+  swipeGate.current = { open: drawerOpen, blocked: quickOpen };
   useDrawerSwipe({
     root: drawerRootRef, panel: drawerPanelRef, backdrop: drawerBackdropRef,
     isOpen: () => swipeGate.current.open,
@@ -308,7 +308,7 @@ function AppMain() {
       )}
       <BottomTabs active={tab} onChange={onTabChange} />
       {openTaskId != null && (
-        <div className="detail-overlay">
+        <div className="detail-overlay" data-swipe-layer="over">
           <TaskDetail
             taskId={openTaskId}
             onClose={() => setOpenTaskId(null)}
