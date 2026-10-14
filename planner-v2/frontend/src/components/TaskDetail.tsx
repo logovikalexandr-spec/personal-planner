@@ -19,7 +19,7 @@ import {
 import { PhotoViewer } from "./PhotoViewer";
 import { TaskItem } from "./TaskItem";
 import { useTaskStatusEvent, withStatus } from "../lib/doneUndo";
-import { detailVariant } from "../lib/skin";
+import { currentSkin } from "../lib/skin";
 import { sense, useObj3d } from "../lib/aura3d";
 import { clientToday } from "../lib/clientDate";
 import { formatTaskDay } from "../lib/taskDate";
@@ -123,8 +123,9 @@ export function TaskDetail({
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const [dv] = useState(detailVariant);   // облик AURA: вариант карточки (стенд), без облика — null
-  useObj3d(rootRef, !!dv);
+  // облик AURA: поля плитками «Бенто» (выбор Александра 14.10 — «Плитки»); без облика — прежние строки
+  const [aura] = useState(() => currentSkin() != null);
+  useObj3d(rootRef, aura);
 
   async function load() {
     setStatus("loading");
@@ -159,11 +160,11 @@ export function TaskDetail({
   // облик AURA: вход снизу ступенями — один раз, когда карточка загрузилась
   useEffect(() => {
     const el = rootRef.current;
-    if (!dv || status !== "ready" || !el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!aura || status !== "ready" || !el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     el.classList.add("aura-enter");
     const id = window.setTimeout(() => el.classList.remove("aura-enter"), 1700);
     return () => window.clearTimeout(id);
-  }, [dv, status]);
+  }, [aura, status]);
 
   function patchLocal(p: Partial<TaskDetailT>) {
     setTask((cur) => (cur ? { ...cur, ...p } : cur));
@@ -324,7 +325,7 @@ export function TaskDetail({
   const projName = proj ? `${proj.icon ?? "•"} ${proj.name}` : "📥 Входящие";
   const v = (vars: Record<string, string | number>) => vars as CSSProperties;
   // облик AURA: разделы карточки — стеклянными панелями; без облика — как были, без обёртки
-  const sec = (cls: string, body: ReactNode) => (dv ? <section className={`dt-sec ${cls}`}>{body}</section> : body);
+  const sec = (cls: string, body: ReactNode) => (aura ? <section className={`dt-sec ${cls}`}>{body}</section> : body);
 
   const titleRow = (
     /* inline title + checkbox в цвете приоритета */
@@ -419,7 +420,7 @@ export function TaskDetail({
     </>
   );
 
-  /* 1 «Плитки» — поля плитками «Бенто»: «когда» крупно с 3D-листком (просрочено — часы), вклад числом с кольцом,
+  /* облик AURA — поля плитками «Бенто»: «когда» крупно с 3D-листком (просрочено — часы), вклад числом с кольцом,
      приоритет и список — плитками со своим цветом, повтор и напоминания — одной широкой */
   const tiles = (
     <div className="dt-bento">
@@ -458,33 +459,8 @@ export function TaskDetail({
     </div>
   );
 
-  /* 2 «Цифры» — как карточка задачи AURA (паспорт «Цифры»): одна стеклянная карточка с заревом цвета проекта и 3D
-     состоянием задачи; три тонкие крупные цифры — когда · чеклист · вклад; остальное — капсулами */
-  const card = (
-    <section className="aura-glass dt-card" style={v({ "--i": 0, "--c": projColor ?? "transparent" })}>
-      <span className="dt-obj" {...sense(done ? "done" : wontDo ? "dropped" : overdue ? "stuck" : "task")} aria-hidden="true" />
-      {titleRow}
-      {notes}
-      <div className="dt-nums">
-        <button className="dt-num" data-tone={whenTone} onClick={() => setPicker("date")}>
-          <b className="num">{when.big}{when.end && <small>–{when.end}</small>}</b>
-          <span>{overdue ? "просрочено" : when.day}</span>
-        </button>
-        <div className="dt-num"><b className="num">{cl.length ? <>{clDone}<small>/{cl.length}</small></> : "—"}</b><span>чеклист</span></div>
-        <div className="dt-num"><b className="num">{task.impact != null ? <>{task.impact}<small>%</small></> : "—"}</b><span>вклад</span></div>
-      </div>
-      {task.impact == null && <p className="dt-hint">Вклад в успех ещё не оценён · обсуди с ассистентом</p>}
-      <div className="dt-caps">
-        <button onClick={() => setPicker("priority")}><span>приоритет</span><i style={v({ "--c": pColor })} />{PRIORITY_LABEL[task.priority]}</button>
-        <button onClick={() => setPicker("project")}><span>список</span>{projName}</button>
-        <button onClick={() => setPicker("date")}><span>повтор</span>{recurText(task.recurrence_json)}</button>
-        <button onClick={() => setPicker("date")}><span>напоминания</span>{remText}</button>
-      </div>
-    </section>
-  );
-
   return (
-    <div ref={rootRef} className="screen detail" data-dv={dv ?? undefined}>
+    <div ref={rootRef} className="screen detail">
       <div className="detail-top">
         <button className="detail-ic" onClick={onClose} aria-label="Назад"><IcoBack /></button>
         <div style={{ flex: 1 }} />
@@ -511,9 +487,9 @@ export function TaskDetail({
       </div>
 
       <div className="detail-body">
-        {dv === "2" ? card : <>{titleRow}{notes}</>}
-        {dv === "1" && tiles}
-        {dv === "3" ? <div className="dt-panel" style={v({ "--i": 0 })}>{rows}</div> : !dv && rows}
+        {titleRow}
+        {notes}
+        {aura ? tiles : rows}
 
         {/* вложения (фото): сетка миниатюр + добавить с устройства */}
         {sec("dt-att", (
@@ -575,7 +551,7 @@ export function TaskDetail({
                 {task.subtasks!.map((s) => {
                   const sc = resolveColor(s.project_id, byId);
                   return (
-                    <div key={s.id} className="sub-rail-row" style={dv ? v({ "--c": sc ?? "transparent" }) : undefined}>
+                    <div key={s.id} className="sub-rail-row" style={aura ? v({ "--c": sc ?? "transparent" }) : undefined}>
                       <TaskItem
                         task={s}
                         onToggle={() => toggleSub(s)}
