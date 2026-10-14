@@ -84,7 +84,7 @@ export function useAuraGlint(ref: RefObject<HTMLElement | null>, sig: string): v
 }
 
 export function TodayHero({
-  iso, isToday, shown, closed, timed, overdue, onOpenTask,
+  iso, isToday, shown, closed, timed, overdue, onOpenTask, onOpenDay,
 }: {
   iso: string;
   isToday: boolean;
@@ -93,6 +93,8 @@ export function TodayHero({
   timed: Task[];
   overdue: Task[];
   onOpenTask?: (t: Task) => void;
+  /** Тап по плитке дня — список дня (Александр 15.10: «не работает кнопка сегодня»). */
+  onOpenDay?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useObj3d(ref, true);
@@ -111,22 +113,25 @@ export function TodayHero({
   const overdueN = overdue.length;
   const pct = total ? Math.round((closedN / total) * 100) : 0;
   const next = nextTask(timed, isToday, nowMin);
+  const dayLbl = isToday ? "Сегодня" : weekday(iso);
 
   return (
     <div ref={ref} className="ah ah2" data-testid="today-hero">
       <div className="ah-aura" aria-hidden="true" />
       <div className="ah2-bento">
-        <div className="aura-glass ah2-tile ah2-day" style={{ ["--i" as string]: 0 }}>
-          {overdueN > 0 && <span className="ah-badge" aria-label={`просрочено: ${overdueN}`}>{overdueN}</span>}
-          <span className="ah2-lbl">{isToday ? "Сегодня" : weekday(iso)}</span>
-          <div className="ah2-day-row">
+        {/* плитка дня — кнопка: тап открывает список дня; красная цифра — просроченные с прошлых дней, там они раскрыты */}
+        <button className="aura-glass ah2-tile ah2-day" style={{ ["--i" as string]: 0 }} data-testid="hero-day" onClick={onOpenDay}
+          aria-label={`${dayLbl}: закрыто ${closedN} из ${total}${overdueN > 0 ? `, просрочено ${overdueN}` : ""} — открыть список`}>
+          {overdueN > 0 && <span className="ah-badge" aria-hidden="true">{overdueN}</span>}
+          <span className="ah2-lbl">{dayLbl}</span>
+          <span className="ah2-day-row">
             <b className="ah2-frac num"><Num v={closedN} /><small>/{total}</small></b>
-            <div className="ah-ring" style={{ ["--p" as string]: pct }} role="img" aria-label={`закрыто ${pct}%`}>
+            <span className="ah-ring" style={{ ["--p" as string]: pct }} aria-hidden="true">
               <b className="num"><Num v={pct} /><small>%</small></b>
-            </div>
-          </div>
+            </span>
+          </span>
           <span className="ah2-sub">закрыто</span>
-        </div>
+        </button>
         {next ? (
           <button className="aura-glass ah2-tile ah2-next" style={{ ["--i" as string]: 1 }} onClick={() => onOpenTask?.(next.task)}>
             <span className="ah2-obj" {...sense("next")} aria-hidden="true" />

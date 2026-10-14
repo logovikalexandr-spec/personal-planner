@@ -227,6 +227,14 @@ export function Today({
     () => shown.filter((t) => t.status === "done" || t.status === "wont_do"),
     [shown],
   );
+  // открытые со временем — в списке дня по времени (раньше список брал только «без времени», и день из одних задач со
+  // временем показывал «День свободен»)
+  const timedOpen = useMemo(
+    () => timed
+      .filter((t) => t.status !== "done" && t.status !== "wont_do")
+      .sort((a, b) => (a.due_time ?? "").localeCompare(b.due_time ?? "")),
+    [timed],
+  );
 
   // Раскрытие/сворачивание all-day меняет высоту шапки → таймлайн (GPU-clip фикс-высоты от rect.top)
   // должен пересчитать клип, иначе перекрывается. Дёргаем resize после коммита раскладки.
@@ -271,6 +279,13 @@ export function Today({
     if (selectedISO !== localToday()) setSelectedISO(localToday());
     else jumpNow();
   }, [selectedISO, jumpNow]);
+
+  // Тап по плитке дня (облик AURA) → список дня; есть просроченные — «Просрочено» сразу раскрыто (Александр 15.10:
+  // «не работает кнопка сегодня… что значит эта цифра 1» — цифра и есть просроченные).
+  const openDayList = useCallback(() => {
+    if (overdueShown.length > 0) setShowOverdue(true);
+    onViewChange("tasks");
+  }, [overdueShown.length, onViewChange]);
 
   // Смена дня — через датапикер (кнопка даты) и «Сегодня». Свайп ◀▶ убран
   // (был ненадёжен, конфликтовал с жестами блоков/скролла).
@@ -340,7 +355,7 @@ export function Today({
             {/* облик AURA (редизайн 14.10, «Бенто»): плитки дня — то же, что сводка, только крупно; без облика их нет */}
             {skin && state === "ready" && (
               <TodayHero iso={iso} isToday={isToday} shown={shown} closed={closed} timed={timed}
-                overdue={overdueShown} onOpenTask={onOpenTask} />
+                overdue={overdueShown} onOpenTask={onOpenTask} onOpenDay={openDayList} />
             )}
           </div>
           {allday.length > 0 && (
@@ -424,7 +439,7 @@ export function Today({
   }
 
   // ── вид «Задачи» (гибрид-список) ────────────────────────────────────────
-  const nothing = overdueShown.length === 0 && allday.length === 0 && closed.length === 0;
+  const nothing = overdueShown.length === 0 && timedOpen.length === 0 && allday.length === 0 && closed.length === 0;
   return (
     <div className="screen today" data-swipe-layer="page">
       <div className="today-head">
@@ -432,7 +447,10 @@ export function Today({
           <button className="today-back" data-swipe-back onClick={() => onViewChange("timeline")}>
             <IcoBack /><span>Таймлайн</span>
           </button>
-          <h1 style={{ marginTop: "var(--s2)" }}>Сегодня</h1>
+          {/* список — выбранного дня: не сегодня — его дата, не «Сегодня» */}
+          <h1 style={{ marginTop: "var(--s2)", textTransform: "capitalize" }}>
+            {isToday ? "Сегодня" : FMT_SHORT.format(new Date(selectedISO + "T00:00:00"))}
+          </h1>
           <div className="t1-owner"><OwnerFilter value={owner} onChange={pickOwner} counts={counts} /></div>
         </div>
       </div>
@@ -468,6 +486,13 @@ export function Today({
                     {renderList(g.tasks)}
                   </div>
                 ))}
+              </>
+            )}
+
+            {timedOpen.length > 0 && (
+              <>
+                <div className="section-label" data-testid="timed-section">По времени · {timedOpen.length}</div>
+                {renderList(timedOpen)}
               </>
             )}
 
