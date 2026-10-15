@@ -18,7 +18,7 @@ const CANCEL_PX = 12;           // сдвиг до long-press = это скро�
 const CLAIM_MS = 110;           // создание: палец неподвижен N мс → «клеймим» жест (блок скролла),
                                 // иначе iOS WebView крадёт удержание под скролл и срывает long-press до взвода
 const MOVE_THRESH = 16;         // мёртвая зона после взвода: дрейф пальца < порога не двигает черновик
-const HEAD_TWO_ROWS_PX = 54;    // шапка host ниже — название и время не встают в две строки (облик: 8+20+1+16+8)
+const HEAD_TWO_ROWS_PX = 54;    // видимый верх нижней ниже — название и время не встают в две строки (облик: 8+20+1+16+8)
 
 function haptic(style: "light" | "medium" = "light") {
   tg()?.HapticFeedback?.impactOccurred?.(style);
@@ -111,9 +111,10 @@ export const DayTimeline = memo(function DayTimeline({
 
   // Раскладка пересекающихся блоков по колонкам (Apple-стиль).
   const DRAFT_ID = -1; // sentinel id живого превью/черновика создания
-  // наложение вместо колонок («Шапка и полоса», выбор владельца 14.10) — в облике; без облика — колонки
+  // наложение вместо колонок — «Внахлёст», вид «Колода» (выбор владельца 15.10, решение planner-timeline-stack-deck):
+  // нижняя — целая карточка, поздняя лежит на ней правее на 8 px — от нижней виден край с кантом; без облика — колонки
   const overlap = useMemo(() => overlapOn(), []);
-  const overlapIndent = compact ? 8 : 16;   // верхняя — правее канта нижней
+  const overlapIndent = 8;
   const cols = useMemo(() => {
     const blocks = timed.map((t) => {
       const s = parseMin(t.due_time)!;
@@ -592,25 +593,22 @@ export const DayTimeline = memo(function DayTimeline({
           }, end) : end;
           const clearPx = Math.min(heightPx, ((coverMin - start) / 60) * HOUR_H);
           const lines = overlap && !compact ? Math.max(1, Math.min(4, Math.floor((clearPx - 31) / 19))) : 1;
-          // шапка host — до края верхней (решение 14.10), а не по числу строк: иначе карточка кончалась раньше
-          // верхней (владелец 15.10, «Уборка» 12–14 обрывалась в 13:10); ниже двух строк — название и время в одну
-          const headPx = Math.max(MIN_BLOCK_PX, compact ? Math.min(clearPx - 6, 32) : clearPx - 6);
-          const inline = !!place?.host && !compact && headPx < HEAD_TWO_ROWS_PX;
+          // у нижней видимый верх (до края верхней) ниже двух строк — название и время в одну строку посередине его
+          const inline = !!place?.host && !compact && clearPx < HEAD_TWO_ROWS_PX;
           return (
             <div
               key={t.id}
               data-testid={`task-${t.id}`}
-              className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}${place && place.level > 0 ? " over" : ""}${place?.host ? " host" : ""}${inline ? " inline" : lines > 1 ? " wrap" : ""}`}
+              className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}${place && place.level > 0 ? " over" : ""}${inline ? " inline" : lines > 1 ? " wrap" : ""}`}
               style={{
                 top: ((start - offsetMin) / 60) * HOUR_H + 1,
                 height: heightPx,
-                // у host кант — его полоса до конца задачи: без приоритета — цветом проекта, иначе её не видно
-                borderLeftColor: prio ?? (place?.host ? (c ?? "rgba(255, 255, 255, 0.3)") : "transparent"),
+                borderLeftColor: prio ?? "transparent",
                 // верхний при наложении — непрозрачный (тинт поверх --surface-2), иначе тексты просвечивают
                 background: c ? (place && place.level > 0 ? `linear-gradient(${c}22, ${c}22) var(--surface-2)` : `${c}22`) : "var(--surface-2)",
                 ["--c" as string]: c ?? "transparent",   // облик AURA: зарево блока цветом проекта
                 ["--lines" as string]: lines,
-                ["--head" as string]: `${headPx}px`,   // шапка host
+                ["--head" as string]: `${Math.max(MIN_BLOCK_PX, clearPx - 6)}px`,   // видимый верх нижней (.inline)
                 ...laneStyle(t.id),
               }}
               onClick={(e) => {

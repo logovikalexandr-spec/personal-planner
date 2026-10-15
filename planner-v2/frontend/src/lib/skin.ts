@@ -21,8 +21,8 @@ export function applySkinFromUrl(): void {
   else delete document.documentElement.dataset.skin;
 }
 
-/** Наложение задач в ленте дня («Шапка и полоса», выбор владельца 14.10) — в облике AURA; без облика — прежние
- *  колонки (на них эталоны e2e). */
+/** Наложение задач в ленте дня («Внахлёст», вид «Колода» — выбор владельца 15.10) — в облике AURA; без облика —
+ *  прежние колонки (на них эталоны e2e). */
 export function overlapOn(): boolean {
   return currentSkin() != null;
 }

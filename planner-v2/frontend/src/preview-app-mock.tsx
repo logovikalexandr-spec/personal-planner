@@ -87,6 +87,19 @@ if (new URLSearchParams(location.search).get("day") === "1510") {
     t(305, "Распределить финансы", 7, "high", "16:15:00", "17:15:00"),
   );
 }
+// ?day=1510e (с &projects=life) — вечер владельца 15.10 со снимка («Внахлёст», выбор «Колода»): «Финансы» 18–20,
+// на ней «Зал» 19–20:30, на нём «Работа» 20–21
+if (new URLSearchParams(location.search).get("day") === "1510e") {
+  const t = (id: number, title: string, project_id: number, priority: string, a: string, b: string | null) =>
+    ({ id, title, status: "todo", priority, project_id, due_date: TODAY, due_time: a, end_time: b } as Task);
+  DAY_TASKS.splice(0, DAY_TASKS.length,
+    t(356, "Покупка одежды", 6, "medium", "13:00:00", null),
+    t(243, "Поставить планы. Сделать выводы", 2, "high", "15:00:00", "18:00:00"),
+    t(242, "Распределить финансы", 7, "high", "18:00:00", "20:00:00"),
+    t(341, "Зал", 4, "high", "19:00:00", "20:30:00"),
+    t(241, "Работа над planner и ledger", 25, "high", "20:00:00", "21:00:00"),
+  );
+}
 const OVERDUE: Task[] = [
   { id: 90, title: "Просроченный отчёт", status: "todo", priority: "high", project_id: 3, due_date: "2026-06-01", due_time: null, end_date: null, end_time: null, has_reminders: false, days_late: 9 } as Task,
 ];

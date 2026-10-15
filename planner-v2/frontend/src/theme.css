@@ -643,16 +643,12 @@ body.wl-active .fab { display: none; }
 .cal-block.done { opacity: 0.5; }
 /* выполнено: дорисовать зачёркивание (линия слева направо) + приглушить заголовок */
 .cal-block.done .bt, .cal-block.wontdo .bt { background-size: 100% 1.5px; color: var(--text-muted); }
-/* наложение вместо колонок («Шапка и полоса», выбор владельца 14.10; lib/timelineLayout layoutOverlap — в облике):
-   поздняя задача лежит поверх длинной — непрозрачная; высокий блок — заголовок в --lines строк, не обрезкой.
-   Вырез цвета земли по краю снят (владелец 15.10, «кромки как у зелёной»): срезал кант сверху крючком, а шапка
-   нижней кончается до верхней — разделять нечего */
+/* наложение вместо колонок — «Внахлёст», вид «Колода» (выбор владельца 15.10; lib/timelineLayout layoutOverlap — в
+   облике): нижняя — целая карточка, поздняя лежит на ней правее на 8 px, непрозрачная; высокий блок — заголовок в
+   --lines строк (до края верхней), не обрезкой */
 .cal-block { z-index: var(--lvl, auto); }
-/* host (под ней лежат поздние): шапка (--head) и кант; тело прозрачное — сетка и свободное время видны */
-.cal-block.host { background-size: 100% var(--head) !important; background-repeat: no-repeat !important; box-shadow: none; }
-/* «Дни» (compact): у всех блоков слой 3 — верхняя выше; подложка у host — только под шапкой */
-.dt-compact .cal-block.over { z-index: 4; }
-.dt-compact .cal-block.host::before { bottom: auto; height: var(--head); }
+/* «Дни» (compact): у всех блоков слой 3 — верхняя выше на свой уровень */
+.dt-compact .cal-block.over { z-index: calc(3 + var(--lvl, 1)); }
 /* сделанная сверху не просвечивает: гасим содержимое, не весь блок */
 .cal-block.over.done { opacity: 1; }
 .cal-block.over.done > * { opacity: 0.5; }
@@ -663,8 +659,8 @@ body.wl-active .fab { display: none; }
 }
 /* зачёркивание фоном рисует одну линию на весь блок — у заголовка в несколько строк зачёркиваем текстом */
 .cal-block.wrap.done .bt, .cal-block.wrap.wontdo .bt { background-size: 0 0; text-decoration: line-through; text-decoration-thickness: 1.5px; }
-/* низкая шапка host (верхняя легла через ~30 мин): название и время — в одну строку посередине шапки, текст не
-   вылезает за её край (владелец 15.10, «Зал») */
+/* у нижней видно мало (верхняя легла через ~30 мин): название и время — в одну строку посередине видимого верха,
+   текст не уходит под верхнюю (владелец 15.10, «Зал») */
 .cal-block.inline { padding-top: max(4px, calc((var(--head) - 20px) / 2)); }
 .cal-block.inline .cal-block-main { display: flex; align-items: baseline; gap: 8px; align-self: flex-start; }
 .cal-block.inline .bt-row { flex: 0 1 auto; min-width: 0; }
