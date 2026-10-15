@@ -87,7 +87,7 @@ if (new URLSearchParams(location.search).get("day") === "1510") {
     t(305, "Распределить финансы", 7, "high", "16:15:00", "17:15:00"),
   );
 }
-// ?day=1510e (с &projects=life) — вечер владельца 15.10 со снимка (варианты «Внахлёст», ?ov=1|2|3): «Финансы» 18–20,
+// ?day=1510e (с &projects=life) — вечер владельца 15.10 со снимка («Внахлёст», выбор «Колода»): «Финансы» 18–20,
 // на ней «Зал» 19–20:30, на нём «Работа» 20–21
 if (new URLSearchParams(location.search).get("day") === "1510e") {
   const t = (id: number, title: string, project_id: number, priority: string, a: string, b: string | null) =>

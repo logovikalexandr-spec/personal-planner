@@ -791,9 +791,9 @@ html[data-skin] .sheet .toggle.off { background: rgba(255, 255, 255, 0.16); }
   html[data-skin] :is(.sheet .menu-item, .sheet-done, .sheet .seg button) { transition: none !important; }
 }
 
-/* ══ Наложение задач в ленте дня («Шапка и полоса», выбор владельца 14.10): верхняя — непрозрачное стекло, светлее
-   нижней, кромка и кант — как у обычной карточки (без выреза земли, владелец 15.10); нижняя (host) — шапка стеклом
-   и кант приоритета с заревом цвета проекта вдоль него ══ */
+/* ══ Наложение задач в ленте дня — «Внахлёст», вид «Колода» (выбор владельца 15.10): нижняя — целая карточка, как
+   любая; верхняя лежит на ней правее на 8 px — непрозрачное стекло, светлее нижней, кромка и кант как у обычной.
+   Тени нет: в тёмной ленте её не видно (замер 15.10) ══ */
 html[data-skin] .cal-block.over {
   background:
     radial-gradient(130% 150% at 0% 0%, color-mix(in srgb, var(--c) 34%, transparent), transparent 62%),
@@ -802,33 +802,7 @@ html[data-skin] .cal-block.over {
 }
 html[data-skin] .cal-block.over.done { opacity: 1; }
 html[data-skin] .cal-block.over.done > * { opacity: 0.55; }
-html[data-skin] .cal-block.host {
-  background: none !important;
-  box-shadow: none; clip-path: none; border-radius: 16px 16px 0 0;
-}
-/* шапка — стекло со скруглёнными углами (не прямоугольник фона под скруглённой обводкой); под текстом, над кантом
-   не лежит: начинается от внутреннего края канта */
-html[data-skin] .cal-block.host::after {
-  content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--head); z-index: -1; pointer-events: none;
-  border-radius: 13px 16px 16px 13px / 16px 16px 16px 16px;
-  background:
-    radial-gradient(130% 150% at 0% 0%, color-mix(in srgb, var(--c) 34%, transparent), transparent 62%),
-    linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025) 70%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.075), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-/* зарево вдоль канта — узкое и гаснет к концу задачи, без резкого края (владелец 15.10) */
-html[data-skin] .cal-scroll:not(.dt-compact) .cal-block.host::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 10px; z-index: -1; pointer-events: none;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 26%, transparent), transparent);
-  -webkit-mask-image: linear-gradient(black calc(100% - 28px), transparent); mask-image: linear-gradient(black calc(100% - 28px), transparent);
-}
-/* «Дни»: шапка — подложкой ::before (theme.css), зарево вдоль канта — фоном, как было */
-html[data-skin] .dt-compact .cal-block.host {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 30%, transparent), transparent 14px) !important;
-  border-radius: 11px 11px 3px 3px;
-}
-html[data-skin] .dt-compact .cal-block.host::after { background: none; z-index: auto; border-radius: 11px; }
-/* «Неделя» — то же наложение: верхняя — непрозрачная, кромка как у обычной; host — шапка (текст только в ней) и кант */
+/* «Неделя» — то же наложение: верхняя — непрозрачная, кромка как у обычной; нижняя — целая карточка */
 html[data-skin] .cw-blk.over {
   background:
     radial-gradient(130% 150% at 0% 0%, color-mix(in srgb, var(--c) 34%, transparent), transparent 62%),
@@ -836,12 +810,3 @@ html[data-skin] .cw-blk.over {
 }
 html[data-skin] .cw-blk.over.done { opacity: 1; }
 html[data-skin] .cw-blk.over.done > * { opacity: 0.5; }
-html[data-skin] .cw-blk.host {
-  background:
-    radial-gradient(130% 150% at 0% 0%, color-mix(in srgb, var(--c) 34%, transparent), transparent 62%) 0 0 / 100% var(--head) no-repeat,
-    linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025) 70%) 0 0 / 100% var(--head) no-repeat,
-    linear-gradient(90deg, color-mix(in srgb, var(--c) 30%, transparent), transparent 8px) !important;
-  box-shadow: none; border-radius: 8px 8px 3px 3px;
-}
-html[data-skin] .cw-blk.host > * { max-height: calc(var(--head) - 8px); overflow: hidden; }
-html[data-skin] .cw-blk.host .bt { display: none; }
