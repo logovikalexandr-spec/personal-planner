@@ -644,10 +644,10 @@ body.wl-active .fab { display: none; }
 /* выполнено: дорисовать зачёркивание (линия слева направо) + приглушить заголовок */
 .cal-block.done .bt, .cal-block.wontdo .bt { background-size: 100% 1.5px; color: var(--text-muted); }
 /* наложение вместо колонок («Шапка и полоса», выбор владельца 14.10; lib/timelineLayout layoutOverlap — в облике):
-   поздняя задача лежит поверх длинной — непрозрачная, с вырезом цвета земли по краю; высокий блок — заголовок в
-   --lines строк, не обрезкой */
+   поздняя задача лежит поверх длинной — непрозрачная; высокий блок — заголовок в --lines строк, не обрезкой.
+   Вырез цвета земли по краю снят (владелец 15.10, «кромки как у зелёной»): срезал кант сверху крючком, а шапка
+   нижней кончается до верхней — разделять нечего */
 .cal-block { z-index: var(--lvl, auto); }
-.cal-block.over { border-top: 2px solid var(--bg); border-right: 2px solid var(--bg); border-bottom: 2px solid var(--bg); }
 /* host (под ней лежат поздние): шапка (--head) и кант; тело прозрачное — сетка и свободное время видны */
 .cal-block.host { background-size: 100% var(--head) !important; background-repeat: no-repeat !important; box-shadow: none; }
 /* «Дни» (compact): у всех блоков слой 3 — верхняя выше; подложка у host — только под шапкой */
