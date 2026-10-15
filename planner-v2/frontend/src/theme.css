@@ -663,6 +663,12 @@ body.wl-active .fab { display: none; }
 }
 /* зачёркивание фоном рисует одну линию на весь блок — у заголовка в несколько строк зачёркиваем текстом */
 .cal-block.wrap.done .bt, .cal-block.wrap.wontdo .bt { background-size: 0 0; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+/* низкая шапка host (верхняя легла через ~30 мин): название и время — в одну строку посередине шапки, текст не
+   вылезает за её край (владелец 15.10, «Зал») */
+.cal-block.inline { padding-top: max(4px, calc((var(--head) - 20px) / 2)); }
+.cal-block.inline .cal-block-main { display: flex; align-items: baseline; gap: 8px; align-self: flex-start; }
+.cal-block.inline .bt-row { flex: 0 1 auto; min-width: 0; }
+.cal-block.inline .bm { flex: 0 0 auto; margin-top: 0; }
 /* блок таймлайна: без выделения/копирования текста при зажатии (перенос/ресайз) */
 .cal-block {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
