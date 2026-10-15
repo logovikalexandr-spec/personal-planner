@@ -27,6 +27,21 @@ export function overlapOn(): boolean {
   return currentSkin() != null;
 }
 
+/** «Внахлёст» вместо «Шапки и полосы» (владелец 15.10: «сделаем карточки внахлёст… сам дизайн карточки не меняем») —
+ *  три варианта на стенде (?ov=1|2|3, помнит на вкладку; ?ov=0 — снять): нижняя — целая карточка, верхняя лежит на
+ *  ней со сдвигом вправо: 1 «Сдвиг» — 16 px (как «Внахлёст» 14.10), 2 «Колода» — 8, 3 «Ступень» — 28. Тень не
+ *  берём: в тёмной ленте её не видно (замер 15.10). Без выбора — null. */
+export function overlapLook(): { step: number; v: string } | null {
+  try {
+    const q = new URLSearchParams(location.search).get("ov");
+    if (q === "0") sessionStorage.removeItem("planner.ov");
+    else if (q && SKINS.includes(q)) sessionStorage.setItem("planner.ov", q);
+    const s = sessionStorage.getItem("planner.ov");
+    if (!s || !SKINS.includes(s)) return null;
+    return { step: s === "2" ? 8 : s === "3" ? 28 : 16, v: s };
+  } catch { return null; }
+}
+
 /** Прод (main.tsx): облик AURA «Бенто» включён всегда (Александр 14.10: «все нравится, выкладывай»).
  *  ?skin=0 — прежний облик на эту вкладку (запасной выход), ?skin=2 — снова AURA. Стенды зовут applySkinFromUrl. */
 export function applyDefaultSkin(): void {

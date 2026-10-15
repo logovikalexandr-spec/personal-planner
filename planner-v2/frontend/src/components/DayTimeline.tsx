@@ -11,7 +11,7 @@ import {
   parseMin, hhmm, clamp, snap15, layoutColumns, layoutOverlap,
   pointerToMinutes, defaultRange, normalizeRange,
 } from "../lib/timelineLayout";
-import { overlapOn } from "../lib/skin";
+import { overlapLook, overlapOn } from "../lib/skin";
 
 const LONGPRESS_MS = 220;       // удержание тела блока → «поднять» для переноса
 const CANCEL_PX = 12;           // сдвиг до long-press = это скролл, отменяем подъём (tolerance как у dnd-kit)
@@ -113,7 +113,9 @@ export const DayTimeline = memo(function DayTimeline({
   const DRAFT_ID = -1; // sentinel id живого превью/черновика создания
   // наложение вместо колонок («Шапка и полоса», выбор владельца 14.10) — в облике; без облика — колонки
   const overlap = useMemo(() => overlapOn(), []);
-  const overlapIndent = compact ? 8 : 16;   // верхняя — правее канта нижней
+  // «Внахлёст» (варианты на стенде ?ov=N): нижняя — целая карточка, не шапка с полосой
+  const stack = useMemo(() => (overlap ? overlapLook() : null), [overlap]);
+  const overlapIndent = compact ? 8 : stack?.step ?? 16;   // верхняя — правее канта нижней
   const cols = useMemo(() => {
     const blocks = timed.map((t) => {
       const s = parseMin(t.due_time)!;
@@ -595,17 +597,19 @@ export const DayTimeline = memo(function DayTimeline({
           // шапка host — до края верхней (решение 14.10), а не по числу строк: иначе карточка кончалась раньше
           // верхней (владелец 15.10, «Уборка» 12–14 обрывалась в 13:10); ниже двух строк — название и время в одну
           const headPx = Math.max(MIN_BLOCK_PX, compact ? Math.min(clearPx - 6, 32) : clearPx - 6);
-          const inline = !!place?.host && !compact && headPx < HEAD_TWO_ROWS_PX;
+          // «Внахлёст»: нижняя — целая карточка; видимый верх ниже двух строк — название и время в одну
+          const inline = !!place?.host && !compact && (stack ? clearPx : headPx) < HEAD_TWO_ROWS_PX;
+          const rail = !!place?.host && !stack;   // «Шапка и полоса»: у нижней — шапка и кант
           return (
             <div
               key={t.id}
               data-testid={`task-${t.id}`}
-              className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}${place && place.level > 0 ? " over" : ""}${place?.host ? " host" : ""}${inline ? " inline" : lines > 1 ? " wrap" : ""}`}
+              className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}${place && place.level > 0 ? " over" : ""}${rail ? " host" : ""}${inline ? " inline" : lines > 1 ? " wrap" : ""}`}
               style={{
                 top: ((start - offsetMin) / 60) * HOUR_H + 1,
                 height: heightPx,
                 // у host кант — его полоса до конца задачи: без приоритета — цветом проекта, иначе её не видно
-                borderLeftColor: prio ?? (place?.host ? (c ?? "rgba(255, 255, 255, 0.3)") : "transparent"),
+                borderLeftColor: prio ?? (rail ? (c ?? "rgba(255, 255, 255, 0.3)") : "transparent"),
                 // верхний при наложении — непрозрачный (тинт поверх --surface-2), иначе тексты просвечивают
                 background: c ? (place && place.level > 0 ? `linear-gradient(${c}22, ${c}22) var(--surface-2)` : `${c}22`) : "var(--surface-2)",
                 ["--c" as string]: c ?? "transparent",   // облик AURA: зарево блока цветом проекта
