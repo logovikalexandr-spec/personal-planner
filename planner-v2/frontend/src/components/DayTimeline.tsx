@@ -18,6 +18,7 @@ const CANCEL_PX = 12;           // сдвиг до long-press = это скро�
 const CLAIM_MS = 110;           // создание: палец неподвижен N мс → «клеймим» жест (блок скролла),
                                 // иначе iOS WebView крадёт удержание под скролл и срывает long-press до взвода
 const MOVE_THRESH = 16;         // мёртвая зона после взвода: дрейф пальца < порога не двигает черновик
+const HEAD_TWO_ROWS_PX = 54;    // шапка host ниже — название и время не встают в две строки (облик: 8+20+1+16+8)
 
 function haptic(style: "light" | "medium" = "light") {
   tg()?.HapticFeedback?.impactOccurred?.(style);
@@ -591,20 +592,25 @@ export const DayTimeline = memo(function DayTimeline({
           }, end) : end;
           const clearPx = Math.min(heightPx, ((coverMin - start) / 60) * HOUR_H);
           const lines = overlap && !compact ? Math.max(1, Math.min(4, Math.floor((clearPx - 31) / 19))) : 1;
+          // шапка host — до края верхней (решение 14.10), а не по числу строк: иначе карточка кончалась раньше
+          // верхней (владелец 15.10, «Уборка» 12–14 обрывалась в 13:10); ниже двух строк — название и время в одну
+          const headPx = Math.max(MIN_BLOCK_PX, compact ? Math.min(clearPx - 6, 32) : clearPx - 6);
+          const inline = !!place?.host && !compact && headPx < HEAD_TWO_ROWS_PX;
           return (
             <div
               key={t.id}
               data-testid={`task-${t.id}`}
-              className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}${place && place.level > 0 ? " over" : ""}${place?.host ? " host" : ""}${lines > 1 ? " wrap" : ""}`}
+              className={`cal-block ${closed ? "done" : ""} ${wontDo ? "wontdo" : ""} ${live ? "resizing" : ""} ${activeId === t.id ? "active" : ""} ${short ? "short" : ""}${place && place.level > 0 ? " over" : ""}${place?.host ? " host" : ""}${inline ? " inline" : lines > 1 ? " wrap" : ""}`}
               style={{
                 top: ((start - offsetMin) / 60) * HOUR_H + 1,
                 height: heightPx,
-                borderLeftColor: prio ?? "transparent",
+                // у host кант — его полоса до конца задачи: без приоритета — цветом проекта, иначе её не видно
+                borderLeftColor: prio ?? (place?.host ? (c ?? "rgba(255, 255, 255, 0.3)") : "transparent"),
                 // верхний при наложении — непрозрачный (тинт поверх --surface-2), иначе тексты просвечивают
                 background: c ? (place && place.level > 0 ? `linear-gradient(${c}22, ${c}22) var(--surface-2)` : `${c}22`) : "var(--surface-2)",
                 ["--c" as string]: c ?? "transparent",   // облик AURA: зарево блока цветом проекта
                 ["--lines" as string]: lines,
-                ["--head" as string]: `${Math.max(MIN_BLOCK_PX, Math.min(clearPx - 6, compact ? 32 : 36 + 19 * lines))}px`,   // шапка host
+                ["--head" as string]: `${headPx}px`,   // шапка host
                 ...laneStyle(t.id),
               }}
               onClick={(e) => {

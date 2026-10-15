@@ -74,6 +74,19 @@ if (new URLSearchParams(location.search).get("day") === "overlap") {
     t(207, "Сверка кассы ZIMA", 8, "low", "16:00:00", "16:30:00"),
   );
 }
+// ?day=1510 (с &projects=life) — день владельца 15.10 со снимков: шапка «Зала» короче своего текста (верхняя
+// начинается через 30 мин), полосы «Уборки» и «Поставить планы» под началом верхних
+if (new URLSearchParams(location.search).get("day") === "1510") {
+  const t = (id: number, title: string, project_id: number, priority: string, a: string, b: string) =>
+    ({ id, title, status: "todo", priority, project_id, due_date: TODAY, due_time: a, end_time: b } as Task);
+  DAY_TASKS.splice(0, DAY_TASKS.length,
+    t(301, "Зал", 4, "none", "09:30:00", "10:30:00"),   // на снимке — без канта (приоритет «нет»)
+    t(302, "Суд с Галиной: распечатать, подписать, скрепить и отправить Mahnantrag заказным", 22, "high", "10:00:00", "11:00:00"),
+    t(303, "Уборка дома", 3, "medium", "12:00:00", "14:00:00"),
+    t(304, "Поставить планы. Сделать выводы", 2, "high", "13:30:00", "16:30:00"),
+    t(305, "Распределить финансы", 7, "high", "16:15:00", "17:15:00"),
+  );
+}
 const OVERDUE: Task[] = [
   { id: 90, title: "Просроченный отчёт", status: "todo", priority: "high", project_id: 3, due_date: "2026-06-01", due_time: null, end_date: null, end_time: null, has_reminders: false, days_late: 9 } as Task,
 ];
