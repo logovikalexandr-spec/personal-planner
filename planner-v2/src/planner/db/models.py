@@ -15,6 +15,7 @@ from sqlalchemy import (
     String,
     Time,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -433,7 +434,11 @@ class MealTemplateItem(Base):
 
 
 class MealLog(Base):
-    """Факт по дню — приём, засеян из шаблона при первом открытии даты. status: planned|done."""
+    """Приём дня: плановое место (source=plan, засев из шаблона при первом открытии даты)
+    или съеденное — снимок (source=photo) или ручная запись (manual).
+    status: planned | done (входит в итог) | waiting (фото ждёт AURA).
+    Снимок стоит к плановому месту plan_id — «вместо» (extra=false) или «сверх плана» (extra=true).
+    → решения/2026-10-18-питание-фото-aura.md"""
     __tablename__ = "meal_log"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -448,4 +453,14 @@ class MealLog(Base):
     fat: Mapped[int] = mapped_column(Integer, default=0)
     carb: Mapped[int] = mapped_column(Integer, default=0)
     items: Mapped[list] = mapped_column(JSON, default=list)
+    source: Mapped[str] = mapped_column(String(8), default="plan", server_default="plan")
+    photo: Mapped[str | None] = mapped_column(String(200), default=None)
+    taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    plan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("meal_log.id", ondelete="SET NULL"), default=None
+    )
+    extra: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    checked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    seen_by: Mapped[str | None] = mapped_column(String(40), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

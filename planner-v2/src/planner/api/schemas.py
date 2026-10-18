@@ -575,13 +575,91 @@ class MealOut(BaseModel):
     fat: int
     carb: int
     items: list = []
+    # фото и разбор AURA (18.10, решения/2026-10-18-питание-фото-aura.md)
+    source: str = "plan"
+    has_photo: bool = False
+    taken_at: datetime | None = None
+    plan_id: int | None = None
+    extra: bool = False
+    checked: bool = False
+    seen_at: datetime | None = None
+    seen_by: str | None = None
+    slot: str = ""
+    dish: str = ""
+    closed: bool = False  # плановое место, вместо которого снимок
     model_config = {"from_attributes": True}
+
+
+class DayTotalsOut(BaseModel):
+    kcal: int = 0
+    protein: int = 0
+    fat: int = 0
+    carb: int = 0
 
 
 class DayOut(BaseModel):
     date: date
     target: NutritionTargetOut
     meals: list[MealOut] = []
+    totals: DayTotalsOut = DayTotalsOut()
+    in_norm: bool = False
+
+
+class MealTieIn(BaseModel):
+    extra: bool
+
+
+class MealGramIn(BaseModel):
+    n: str
+    g: float
+
+
+class MealGramsIn(BaseModel):
+    items: list[MealGramIn]
+    checked: bool = True
+
+
+class MealManualIn(BaseModel):
+    """«Записать вручную», пока фото ждёт AURA: как в плане (as_plan) или свои числа."""
+    as_plan: bool = False
+    name: str | None = None
+    kcal: int = 0
+    protein: int = 0
+    fat: int = 0
+    carb: int = 0
+
+
+class MealSeenItemIn(BaseModel):
+    n: str
+    g: float
+    kcal: float
+    p: float = 0
+    f: float = 0
+    c: float = 0
+
+
+class MealSeenIn(BaseModel):
+    """Разбор фото от AURA на Mac."""
+    name: str = ""
+    items: list[MealSeenItemIn]
+    by: str = "aura"
+
+
+class MealQueuePlanOut(BaseModel):
+    slot: str
+    name: str
+    kcal: int
+    protein: int
+    items: list = []
+
+
+class MealQueueOut(BaseModel):
+    id: int
+    project_id: int
+    date: date
+    time: str | None = None
+    taken_at: datetime | None = None
+    plan: MealQueuePlanOut | None = None
 
 
 class DaySummaryOut(BaseModel):
