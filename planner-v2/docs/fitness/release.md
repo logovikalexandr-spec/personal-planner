@@ -109,3 +109,21 @@
 
 Откат образа: `docker tag planner-app:rollback-before-mainpages planner-app:latest`, затем `up -d --force-recreate`
 трёх сервисов. Каталог и команда — как выше.
+
+## Третья выкладка — выбранные виды главных, 19.10, ~01:10, по слову владельца («сделай работу»)
+
+Выбор владельца 19.10: «тренировки вид 2, питание вид 3 с большими карточками завтрак и бла бла как делали». Коммит
+`3088d43`; бэкенд и миграции с `5c4f1ef` не менялись — едет только фронт.
+
+- Сборка локально из рабочего дерева `3088d43` (незакоммиченных правок нет); `_mock` при отправке исключён, в кэше PWA
+  его нет. Бандл `index-CYignF24.js` / `index-2hWEGMGl.css`.
+- `free -m` — 784 МБ доступно. Тег отката `planner-app:rollback-before-mainpages-choice` = `328c8f36ba83`.
+- Образ `planner-app:latest` = `ab384c53b4a4` из `/root/planner-hotfix-mainpages-choice-20261019/`: `FROM planner-app:latest`
+  + `COPY dist/` поверх (старые файлы сборки с другими хешами остаются, на работу не влияют).
+- `up -d planner-api planner-bot planner-reminders`. Снаружи health 200, `/app/` 200, отдаётся `index-CYignF24.js`;
+  ошибок в логах API 0, конфликтов бота 0, reminders healthy.
+- Экраны — на копии prod (дамп 19.10 01:15, PG17, тот же код и бандл): WebKit 390×844, ширина 390, ошибок 0. Снимки и
+  сценарий — `~/alex-brain/runtime/runs/fitness-mainpages-20261019/` (`shots/prod-*`, `prod-copy.cjs`, `board-prod.jpg`).
+
+Откат: `docker tag planner-app:rollback-before-mainpages-choice planner-app:latest`, затем `up -d --force-recreate`
+трёх сервисов из `/root/planner-hotfix-today-owner-20261012-1750/planner-v2`.
