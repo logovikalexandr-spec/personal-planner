@@ -393,21 +393,22 @@ async def finish(session, ws: WorkoutSession, auto: bool = False) -> dict:
             plan = planned.get(te.id) or prog.prescribe(te, block)
             if not sets or prog.role_of(te) == "warmup" or (te.load or "kg") in ("none", "body"):
                 continue
+            top = max(s["weight"] for s in sets)
             before = te.coach_target_weight
             if frozen:
                 v = prog.Verdict("hold", before, frozen, te.misses or 0, te.drops or 0)
             else:
                 v = prog.progress(te, plan, sets, block)
                 te.coach_target_weight, te.misses, te.drops = v.weight, v.misses, v.drops
-            to = v.weight
+            # веса ещё не было (калибровка) — отсчёт от рабочего веса тренировки
+            base, to = (before if before is not None else top), v.weight
             d = "hold"
-            if before is not None and to is not None and to != before:
-                d = "up" if to > before else "down"
+            if to is not None and to != base:
+                d = "up" if to > base else "down"
             unit = "см" if te.load == "cm" else "кг"
             items.append({"te_id": te.id, "exercise_id": te.exercise_id, "code": te.code,
-                          "name": names.get(te.exercise_id, ""), "from": before, "to": to,
+                          "name": names.get(te.exercise_id, ""), "from": base, "to": to,
                           "unit": unit, "dir": d, "why": v.why})
-            top = max(s["weight"] for s in sets)
             prev = await _prev_best(session, ws, te.exercise_id)
             if prev is not None and top > prev:
                 reps = max(s["reps"] for s in sets if s["weight"] == top)

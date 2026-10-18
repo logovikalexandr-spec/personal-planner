@@ -109,6 +109,8 @@ def test_reserve_by_block_in_strength_only():
     assert prog.progress(squat, p2, sets(80, 6, rpe=9), B2).dir == "up"  # в «Силе» хватает 1
     mass = te(role="mass", sets=3, lo=8, hi=12)
     assert prog.progress(mass, plan(mass), sets(40, 12, rpe=10, n=3), B1).dir == "up"
+    up = prog.progress(squat, plan(squat), sets(80, 6, rpe=8), B1)
+    assert up.why == "все 4 подхода с запасом 2+"
     v = prog.progress(mass, plan(mass), sets(40, [12, 10, 12], rpe=8), B1)
     assert v.dir == "hold" and "до 12 не дошёл" in v.why
 
@@ -285,6 +287,18 @@ async def test_finish_moves_weights_and_records(db_session):
     ws2 = await train(db_session, date(2026, 10, 26), tpls["A"], done={
         ex["Приседания со штангой"]: (105, [6, 6, 6, 6], 8)})
     assert ws2.changes["records"][0]["weight"] == 105 and ws2.changes["records"][0]["prev"] == 100
+
+
+@pytest.mark.asyncio
+async def test_first_weight_counts_from_working_weight(db_session):
+    """Цели ещё нет (подтягивания с весом на prod) — «Итог» считает от рабочего веса: 0 → 2,5."""
+    ex, tpls, _ = await build(db_session)
+    pull = ex["Подтягивания с весом"]
+    te_of(tpls["B"], pull).coach_target_weight = None
+    await db_session.commit()
+    ws = await train(db_session, date(2026, 10, 21), tpls["B"], done={pull: (0, [6] * 4, 7)})
+    item = ws.changes["items"][0]
+    assert (item["from"], item["to"], item["dir"]) == (0, 2.5, "up")
 
 
 @pytest.mark.asyncio

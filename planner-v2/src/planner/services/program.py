@@ -248,6 +248,20 @@ def _fmt(x: float) -> str:
     return f"{x:g}".replace(".", ",")
 
 
+def _sets(n: int) -> str:
+    """«все 3 подхода», «все 5 подходов»."""
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} подход"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return f"{n} подхода"
+    return f"{n} подходов"
+
+
+def _of(n: int) -> str:
+    """«из 1 подхода», «из 4 подходов»."""
+    return f"{n} подхода" if n % 10 == 1 and n % 100 != 11 else f"{n} подходов"
+
+
 def progress(te, plan: dict, sets: list[dict], block: Block | None) -> Verdict:
     """Решение по упражнению после тренировки — правило программы, без ИИ.
 
@@ -280,7 +294,7 @@ def progress(te, plan: dict, sets: list[dict], block: Block | None) -> Verdict:
         if full and not missed:
             up.why = "скорость держалась"
             return up
-        return Verdict("hold", top, f"сделал {len(at_top)} из {need} подходов", 0, drops)
+        return Verdict("hold", top, f"сделал {len(at_top)} из {_of(need)}", 0, drops)
 
     if missed:
         if role != "strength":
@@ -297,11 +311,11 @@ def progress(te, plan: dict, sets: list[dict], block: Block | None) -> Verdict:
         why = f"ниже {lo} повторов: вес тот же, повторится — −5 %"
         return Verdict("hold", top, why, misses, drops)
     if not full:
-        return Verdict("hold", top, f"рабочий вес {_fmt(top)}: {len(at_top)} из {need} подходов",
+        return Verdict("hold", top, f"рабочий вес {_fmt(top)}: {len(at_top)} из {_of(need)}",
                        0, drops)
     if lo == hi:
         if reserve_ok:
-            up.why = f"все {need} подходов" + (f" с запасом {rir_min}+" if rir_min else "")
+            up.why = f"все {_sets(need)}" + (f" с запасом {rir_min}+" if rir_min else "")
             return up
         return Verdict("hold", top, "запаса не осталось", 0, drops)
     if all(s["reps"] >= hi for s in at_top) and reserve_ok:
