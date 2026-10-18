@@ -1,0 +1,426 @@
+/* ══ «Тренер и питание» (варианты 18.10) в грамматике «Бенто» (DESIGN.md §8) ══
+   Материал — тот же, что у «Задач»: стекло .aura-glass, плитки .ah2-*, капсулы rgba(22,23,32,.5) с blur 18, белая пилюля
+   главного действия (одна на экран), кольцо из грамматики .ah-ring. Смысловые цвета Planner прежние: ember — сделано и
+   сейчас, зелёный/янтарь/красный — статус, лаванда — AURA. Свечение — только у 3D-предмета.
+   Движение (скилл design-motion-principles, мобильное приложение: Jakub, затем Emil): вход экрана — ступенями, один раз;
+   запись подхода (32 раза за тренировку) — 200 мс и только у записанного; ползунок граммов — без анимации, числа сразу;
+   кольца и линия графика наливаются при входе; петель и пульсаций нет. */
+
+html[data-skin] .screen.fx {
+  position: relative; min-height: 100dvh; overflow-x: hidden;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 124px;
+  color: var(--aura-ink); font-family: var(--font); font-weight: 300;
+}
+html[data-skin] :where(.fx) :where(h1, h2, p, figure) { margin: 0; }
+html[data-skin] .fx button { font-family: var(--font); }
+
+/* — шапка: круглые стеклянные кнопки — */
+html[data-skin] .fx-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; min-height: 52px; margin-bottom: 14px; }
+html[data-skin] .fx-round {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  color: var(--aura-ink); background: rgba(22, 23, 32, 0.5); cursor: pointer;
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: transform 320ms var(--aura-spring); touch-action: manipulation;
+}
+html[data-skin] .fx-round:active { transform: scale(0.94); transition: transform 100ms ease-out; }
+html[data-skin] .fx-head-c { min-width: 0; text-align: center; }
+html[data-skin] .fx-head-t { overflow: hidden; font-size: 17px; letter-spacing: -0.01em; white-space: nowrap; text-overflow: ellipsis; }
+html[data-skin] .fx-head-s { margin-top: 2px; font-size: 12px; color: var(--aura-faint); }
+
+/* — текст: 4 уровня — */
+html[data-skin] .fx-h1 { margin: 0 4px 14px; font-size: 30px; font-weight: 300; line-height: 1.05; letter-spacing: -0.03em; }
+html[data-skin] .fx-title { margin: 8px 0 14px; font-size: 26px; font-weight: 300; line-height: 1.12; letter-spacing: -0.02em; }
+html[data-skin] .fx-title.sm { margin-bottom: 12px; font-size: 21px; }
+html[data-skin] .fx-next-t { margin-bottom: 2px; font-size: 17px; line-height: 1.25; letter-spacing: -0.01em; }
+html[data-skin] .fx-row-n { font-size: 15px; line-height: 1.25; letter-spacing: -0.01em; }
+html[data-skin] .fx-lbl0 { margin-bottom: 4px; font-size: 13px; color: var(--aura-dim); }
+html[data-skin] .fx-lbl { margin: 22px 4px 10px; font-size: 13px; color: var(--aura-dim); }
+html[data-skin] .fx-dim { font-size: 13px; color: var(--aura-dim); }
+html[data-skin] .fx-faint { font-size: 12.5px; line-height: 1.35; color: var(--aura-faint); }
+html[data-skin] .fx-warn { color: var(--warning); }
+html[data-skin] .fx-big { font-size: 60px; font-weight: 200; line-height: 0.95; letter-spacing: -0.055em; }
+html[data-skin] .fx-big.md { font-size: 44px; }
+html[data-skin] .fx-big small { margin-left: 2px; font-size: 0.42em; letter-spacing: 0; color: var(--aura-faint); }
+html[data-skin] .fx-kcal { font-size: 22px; font-weight: 200; letter-spacing: -0.03em; }
+
+/* — карточки: стекло 28, вложенная 22, плитка 24 (бенто) — */
+html[data-skin] .fx-card { margin-bottom: 12px; padding: 18px; border-radius: 28px; }
+html[data-skin] .fx-card.sm { padding: 14px 16px; border-radius: 24px; }
+html[data-skin] :is(.fx-in, .fx-row) {
+  position: relative; border-radius: 22px;
+  background:
+    radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--c, transparent) 24%, transparent), transparent 58%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.022) 70%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+}
+html[data-skin] .fx-in { margin-bottom: 12px; padding: 14px 16px; }
+html[data-skin] .fx-bento { margin-bottom: 12px; }
+html[data-skin] .fx-bento .ah2-tile { min-height: 112px; }
+html[data-skin] .fx-wide { grid-column: 1 / -1; }
+html[data-skin] .fx-tile-p { margin-top: 4px; padding-right: 30px; font-size: 13px; line-height: 1.3; }
+html[data-skin] .fx-sep { height: 1px; margin: 14px 0 12px; background: rgba(255, 255, 255, 0.07); }
+
+/* — 3D-предмет в углу (не у заголовков экрана) — */
+html[data-skin] .fx-obj { display: block; pointer-events: none; }
+html[data-skin] .fx-obj canvas { display: block; width: 100%; height: 100%; }
+html[data-skin] .fx-obj-r { position: absolute; top: 6px; right: 8px; width: 52px; height: 52px; }
+html[data-skin] .fx-obj-r.lg { top: 12px; right: 12px; width: 76px; height: 76px; }
+html[data-skin] .fx-obj-in { flex: none; width: 48px; height: 48px; }
+html[data-skin] :is(.fx-in, .fx-card):has(> .fx-obj-r) > :is(.fx-lbl0, .fx-next-t, .fx-faint, p:first-of-type) { padding-right: 56px; }
+html[data-skin] .fx-goal3:has(> .fx-obj-r) > .fx-goal2-d { padding-right: 80px; }
+
+/* — капсулы и пилюли — */
+html[data-skin] .fx-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+html[data-skin] .fx-chip {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 14px; border-radius: 18px;
+  font-size: 13px; color: var(--aura-dim); background: rgba(22, 23, 32, 0.5);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+html[data-skin] .fx-chip b { font-size: 15px; font-weight: 300; color: var(--aura-ink); }
+html[data-skin] .fx-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 22px;
+  border: 0; border-radius: 26px; background: var(--aura-ink); color: var(--aura-ink-dark); cursor: pointer;
+  font-size: 16px; font-weight: 300; letter-spacing: -0.01em; touch-action: manipulation;
+  box-shadow: 0 18px 38px -14px rgba(139, 92, 246, 0.7), inset 0 -2px 6px rgba(139, 92, 246, 0.18);
+  transition: transform 320ms var(--aura-spring);
+}
+html[data-skin] .fx-pill:active { transform: scale(0.97); transition: transform 100ms ease-out; }
+html[data-skin] .fx-pill.ghost {
+  color: var(--aura-ink); background: rgba(22, 23, 32, 0.55);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 18px 38px -18px rgba(0, 0, 0, 0.9);
+}
+html[data-skin] .fx-pill.sm { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 14px; }
+html[data-skin] .fx-link { min-height: 44px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--aura-lav); font-size: 14px; cursor: pointer; }
+html[data-skin] .fx-dock {
+  position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; display: flex; gap: 10px;
+  padding: 22px 16px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(rgba(3, 4, 11, 0), rgba(3, 4, 11, 0.88) 40%);
+}
+html[data-skin] .fx-dock .fx-pill { flex: 1; }
+html[data-skin] .fx-fab { z-index: 60; bottom: calc(20px + env(safe-area-inset-bottom)); }
+
+/* — кольцо: грамматика .ah-ring (conic с наливом, дырка радиальным), цвет и толщина — по месту — */
+html[data-skin] .fx-ring {
+  --aura-pf: var(--p); --rc: var(--accent); --hole: 80%;
+  position: relative; display: grid; place-items: center; flex: none; border-radius: 50%; color: var(--aura-ink);
+  background:
+    radial-gradient(closest-side, #0d0c13 var(--hole), transparent calc(var(--hole) + 1%) 100%),
+    conic-gradient(from 200deg, color-mix(in srgb, var(--rc) 45%, transparent), var(--rc) calc(var(--aura-pf) * 1%), rgba(255, 255, 255, 0.08) 0);
+}
+/* дырка плотная: при 0,96 шов налива и клинья частей проступают сквозь середину (замер 18.10) */
+html[data-skin] .fx-ring.fx-parts { background: radial-gradient(closest-side, #0d0c13 var(--hole), transparent calc(var(--hole) + 1%) 100%), var(--parts); }
+html[data-skin] .fx-ring.fx-parts.mini { background: radial-gradient(closest-side, #0d0c13 var(--hole), transparent calc(var(--hole) + 4%) 100%), var(--parts); }
+html[data-skin] .fx-ring > b { font-size: 14px; font-weight: 300; letter-spacing: -0.03em; }
+html[data-skin] .fx-ring-c { display: grid; justify-items: center; gap: 2px; text-align: center; }
+html[data-skin] .fx-ring-c > b { font-size: 34px; font-weight: 200; line-height: 1; letter-spacing: -0.04em; }
+html[data-skin] .fx-ring-c > b.fx-big { font-size: 64px; }
+html[data-skin] .fx-ring-c > span { font-size: 12px; color: var(--aura-faint); }
+
+/* — стрелки: цвет и форма — */
+html[data-skin] .fx-delta { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; letter-spacing: 0; vertical-align: middle; }
+html[data-skin] .fx-delta.up { color: var(--success); }
+html[data-skin] .fx-delta.down { color: var(--danger); }
+html[data-skin] .fx-delta.hold { color: var(--aura-faint); }
+html[data-skin] .fx-big .fx-delta { margin-left: 6px; font-size: 16px; vertical-align: 0.9em; }
+html[data-skin] .fx-dir { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; font-size: 12px; }
+html[data-skin] .fx-dir.up { color: var(--success); background: color-mix(in srgb, var(--success) 15%, transparent); }
+html[data-skin] .fx-dir.down { color: var(--danger); background: color-mix(in srgb, var(--danger) 15%, transparent); border-radius: 9px; }
+html[data-skin] .fx-dir.hold { color: var(--aura-dim); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+html[data-skin] .fx-spark { display: block; overflow: visible; }
+
+/* — полосы — */
+html[data-skin] .fx-meter { margin: 0 4px 14px; }
+html[data-skin] .fx-meter-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 14px; }
+html[data-skin] .fx-meter-row > span > b { font-size: 17px; font-weight: 300; }
+html[data-skin] .fx-bar { height: 4px; margin-top: 8px; overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, 0.08); }
+html[data-skin] .fx-bar.lg { height: 6px; border-radius: 3px; }
+html[data-skin] .fx-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: left; }
+
+/* ── тренировка ── */
+html[data-skin] .fx-ex-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+html[data-skin] .fx-code {
+  display: inline-grid; place-items: center; flex: none; min-width: 34px; height: 24px; padding: 0 8px; border-radius: 12px;
+  font-size: 12px; color: var(--aura-dim); background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+html[data-skin] .fx-code.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+html[data-skin] .fx-sets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 14px; }
+html[data-skin] .fx-set {
+  display: grid; place-items: center; align-content: center; gap: 1px; min-height: 50px; border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+html[data-skin] .fx-set b { font-size: 14px; font-weight: 300; letter-spacing: -0.02em; color: var(--aura-faint); }
+html[data-skin] .fx-set span { font-size: 11px; color: var(--aura-faint); }
+html[data-skin] .fx-set.done { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+html[data-skin] .fx-set.done b { color: var(--aura-ink); }
+html[data-skin] .fx-set.done span { color: color-mix(in srgb, var(--accent) 75%, white); }
+html[data-skin] .fx-set.now { box-shadow: inset 0 0 0 1.5px rgba(243, 241, 255, 0.55); }
+html[data-skin] .fx-set.now :is(b, span) { color: var(--aura-ink); }
+html[data-skin] :is(.fx-set, .fx-tr).fresh { animation: fx-pop 200ms var(--aura-ease); }
+@keyframes fx-pop { from { transform: scale(0.92); opacity: 0.5; } }
+html[data-skin] .fx-steps { display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; margin-bottom: 16px; }
+html[data-skin] .fx-step {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 6px; border-radius: 26px;
+  background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+html[data-skin] .fx-step-v { display: grid; justify-items: center; min-width: 0; }
+html[data-skin] .fx-step-v b { font-size: 30px; font-weight: 200; line-height: 1; letter-spacing: -0.04em; }
+html[data-skin] .fx-step-v span { font-size: 11px; color: var(--aura-faint); }
+html[data-skin] .fx-ask { margin: 0 2px 8px; font-size: 13px; color: var(--aura-dim); }
+html[data-skin] .fx-rir { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+html[data-skin] .fx-rir-b {
+  display: grid; place-items: center; align-content: center; gap: 2px; min-height: 56px; padding: 0; border: 0; border-radius: 20px;
+  color: var(--aura-ink); cursor: pointer; touch-action: manipulation;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 320ms var(--aura-spring), background 200ms var(--aura-ease);
+}
+html[data-skin] .fx-rir.tall .fx-rir-b { min-height: 68px; }
+html[data-skin] .fx-rir-b b { font-size: 22px; font-weight: 300; line-height: 1; letter-spacing: -0.03em; }
+html[data-skin] .fx-rir-b span { font-size: 12px; color: var(--aura-dim); }
+html[data-skin] .fx-rir-b:active { transform: scale(0.96); background: rgba(255, 255, 255, 0.16); transition: transform 100ms ease-out; }
+html[data-skin] .fx-rir-b:disabled { opacity: 0.4; }
+html[data-skin] .fx-rest { display: flex; align-items: center; gap: 12px; }
+html[data-skin] .fx-rest-t { flex: 1; min-width: 0; }
+html[data-skin] .fx-rest-t .fx-lbl0 { margin-bottom: 0; }
+html[data-skin] .fx-rest-v b { font-size: 26px; font-weight: 200; letter-spacing: -0.03em; }
+html[data-skin] .fx-rest-v span { font-size: 13px; color: var(--aura-faint); }
+html[data-skin] .fx-rest.compact .fx-rest-v b { font-size: 20px; }
+html[data-skin] .fx-hero-num { display: flex; align-items: baseline; gap: 5px; margin: -2px 0 14px; }
+html[data-skin] .fx-hero-num b { font-size: 56px; font-weight: 200; line-height: 0.9; letter-spacing: -0.05em; }
+html[data-skin] .fx-hero-num small { font-size: 15px; color: var(--aura-faint); }
+html[data-skin] .fx-hero-num em { margin: 0 4px; font-size: 26px; font-style: normal; color: var(--aura-faint); }
+html[data-skin] .fx-list { display: grid; gap: 8px; }
+html[data-skin] .fx-list > .fx-card { margin: 4px 0; }
+html[data-skin] .fx-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 14px; }
+html[data-skin] .fx-row.done { opacity: 0.62; }
+html[data-skin] .fx-row-t { flex: 1; min-width: 0; }
+html[data-skin] .fx-row-t .fx-faint { margin-top: 2px; }
+html[data-skin] .fx-tick { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--aura-ink-dark); }
+html[data-skin] .fx-tick.lg { width: 34px; height: 34px; }
+html[data-skin] .fx-table { display: grid; gap: 4px; margin-bottom: 14px; }
+html[data-skin] .fx-tr { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1fr; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 14px; font-size: 16px; text-align: center; color: var(--aura-faint); }
+html[data-skin] .fx-tr > :first-child { text-align: left; }
+html[data-skin] .fx-tr.th { min-height: 22px; font-size: 12px; }
+html[data-skin] .fx-tr.done { color: var(--aura-ink); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+html[data-skin] .fx-tr.now { color: var(--aura-ink); background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1.5px rgba(243, 241, 255, 0.5); }
+html[data-skin] .fx-why p { font-size: 14px; line-height: 1.4; }
+html[data-skin] .fx-map { display: flex; flex-wrap: wrap; gap: 8px; }
+html[data-skin] .fx-mapc {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 18px;
+  font-size: 13px; color: var(--aura-dim); background: rgba(22, 23, 32, 0.5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+html[data-skin] .fx-mapc b { font-size: 11px; font-weight: 300; color: var(--aura-faint); }
+html[data-skin] .fx-mapc.done { color: var(--aura-ink); background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+html[data-skin] .fx-mapc.done svg { color: var(--accent); }
+html[data-skin] .fx-mapc.now { color: var(--aura-ink); box-shadow: inset 0 0 0 1.5px rgba(243, 241, 255, 0.55); }
+
+/* ── итог ── */
+html[data-skin] .fx-stats { display: grid; grid-template-columns: repeat(3, 1fr); padding: 18px 6px; }
+html[data-skin] .fx-stats > div { display: grid; align-content: start; gap: 6px; padding: 0 12px; border-left: 1px solid rgba(255, 255, 255, 0.07); }
+html[data-skin] .fx-stats > div:first-child { border-left: 0; }
+html[data-skin] .fx-stats b { font-size: 36px; font-weight: 200; line-height: 1; letter-spacing: -0.04em; }
+html[data-skin] .fx-stats span { font-size: 12px; line-height: 1.3; color: var(--aura-faint); }
+html[data-skin] .fx-chgs { padding-top: 8px; padding-bottom: 12px; }
+html[data-skin] .fx-chg { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+html[data-skin] :is(.fx-chgs > .fx-chg:first-child, .fx-lbl0 + .fx-chg) { border-top: 0; }
+html[data-skin] .fx-chg-t { flex: 1; min-width: 0; }
+html[data-skin] .fx-chg-t .fx-faint { margin-top: 2px; }
+html[data-skin] .fx-chg-v { display: flex; flex: none; align-items: baseline; gap: 6px; }
+html[data-skin] .fx-chg-v s { font-size: 14px; color: var(--aura-faint); text-decoration-thickness: 1px; }
+html[data-skin] .fx-chg-v b { font-size: 22px; font-weight: 300; letter-spacing: -0.03em; }
+html[data-skin] .fx-chg-v small { font-size: 12px; color: var(--aura-faint); }
+html[data-skin] .fx-more { padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+html[data-skin] .fx-more:not(.fx-chgs .fx-more) { margin: 0 4px 12px; padding-top: 0; border: 0; }
+html[data-skin] :is(.fx-aura, .fx-letter) p { margin-top: 8px; font-size: 16px; line-height: 1.48; }
+html[data-skin] .fx-letter p { font-size: 17px; }
+html[data-skin] .fx-letter-h { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+html[data-skin] .fx-letter .fx-in { margin: 14px 0 6px; border-radius: 20px; }
+html[data-skin] .fx-clamp { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+html[data-skin] .fx-goalrow { display: flex; align-items: center; gap: 12px; }
+html[data-skin] .fx-goal-t { grid-template-columns: auto 1fr; align-items: center; column-gap: 16px; }
+html[data-skin] .fx-goal-t .fx-big { margin: 2px 0; }
+html[data-skin] .fx-grp { margin-bottom: 8px; }
+html[data-skin] .fx-grp-h { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+html[data-skin] .fx-grp-h .fx-faint { margin-left: auto; font-size: 14px; }
+html[data-skin] .fx-grp-r { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0 0 40px; font-size: 14px; color: var(--aura-dim); }
+html[data-skin] .fx-grp-r .num { flex: none; color: var(--aura-ink); }
+
+/* ── питание ── */
+html[data-skin] .fx-cam { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: center; }
+html[data-skin] .fx-cam-frame { position: relative; display: grid; place-items: center; width: 96px; height: 96px; border-radius: 24px; background: rgba(255, 255, 255, 0.04); }
+html[data-skin] .fx-cam-frame i { position: absolute; width: 18px; height: 18px; border: 0 solid rgba(243, 241, 255, 0.6); }
+html[data-skin] .fx-cam-frame i:nth-child(1) { top: 10px; left: 10px; border-width: 1.5px 0 0 1.5px; border-top-left-radius: 8px; }
+html[data-skin] .fx-cam-frame i:nth-child(2) { top: 10px; right: 10px; border-width: 1.5px 1.5px 0 0; border-top-right-radius: 8px; }
+html[data-skin] .fx-cam-frame i:nth-child(3) { bottom: 10px; left: 10px; border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 8px; }
+html[data-skin] .fx-cam-frame i:nth-child(4) { bottom: 10px; right: 10px; border-width: 0 1.5px 1.5px 0; border-bottom-right-radius: 8px; }
+html[data-skin] .fx-cam-a { display: flex; grid-column: 1 / -1; gap: 10px; }
+html[data-skin] .fx-cam-a .fx-pill { flex: 1; }
+html[data-skin] .fx-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+html[data-skin] .fx-macros:not(.rings) .fx-meter-row { flex-direction: column; align-items: flex-start; gap: 1px; font-size: 12.5px; color: var(--aura-dim); }
+html[data-skin] .fx-macros.rings { flex: 1; grid-template-columns: 1fr; gap: 10px; margin: 0; }
+html[data-skin] .fx-macros.rings .fx-macro { display: flex; align-items: center; gap: 10px; }
+html[data-skin] .fx-macros.rings .fx-ring > b { font-size: 12px; }
+html[data-skin] .fx-day { display: flex; align-items: center; gap: 18px; }
+html[data-skin] .fx-seen-h { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+html[data-skin] .fx-thumb { display: block; flex: none; width: 52px; height: 52px; border-radius: 16px; object-fit: cover; }
+html[data-skin] .fx-thumb.lg { width: 84px; height: 84px; border-radius: 20px; }
+html[data-skin] .fx-thumb.empty { display: grid; place-items: center; color: var(--aura-faint); background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+html[data-skin] .fx-items { display: grid; gap: 2px; margin-bottom: 14px; }
+html[data-skin] .fx-item { display: block; padding: 8px 0 0; }
+html[data-skin] .fx-item-h { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; }
+html[data-skin] .fx-item-h .num { flex: none; font-size: 13px; color: var(--aura-faint); }
+html[data-skin] .fx-item-h b { font-size: 16px; font-weight: 300; color: var(--aura-ink); }
+html[data-skin] .fx-item-h em { font-style: normal; color: var(--aura-dim); }
+html[data-skin] .fx-item input[type="range"] {
+  --v: 50%; display: block; width: 100%; height: 36px; margin: 0; background: transparent; cursor: pointer;
+  -webkit-appearance: none; appearance: none; touch-action: pan-y;
+}
+html[data-skin] .fx-item input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, rgba(243, 241, 255, 0.6) var(--v), rgba(255, 255, 255, 0.1) var(--v)); }
+html[data-skin] .fx-item input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10px; border-radius: 50%; background: var(--aura-ink); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55); -webkit-appearance: none; appearance: none; }
+html[data-skin] .fx-item input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, rgba(243, 241, 255, 0.6) var(--v), rgba(255, 255, 255, 0.1) var(--v)); }
+html[data-skin] .fx-item input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--aura-ink); }
+html[data-skin] .fx-seen .fx-pill { width: 100%; }
+html[data-skin] .fx-wait { margin-bottom: 14px; font-size: 15px; line-height: 1.45; color: var(--aura-dim); }
+html[data-skin] .fx-skel { display: grid; gap: 12px; margin-bottom: 18px; }
+html[data-skin] .fx-skel i { display: block; height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.07); }
+html[data-skin] .fx-skel i:nth-child(1) { width: 72%; }
+html[data-skin] .fx-skel i:nth-child(2) { width: 54%; }
+html[data-skin] .fx-skel i:nth-child(3) { width: 63%; }
+html[data-skin] .fx-meal { min-height: 72px; }
+html[data-skin] .fx-meal.plan { opacity: 0.6; }
+html[data-skin] .fx-meal.seen { box-shadow: inset 0 0 0 1px rgba(205, 187, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.11); }
+html[data-skin] .fx-meal-k { flex: none; font-size: 17px; letter-spacing: -0.02em; }
+html[data-skin] .fx-meal-k small { font-size: 12px; color: var(--aura-faint); }
+html[data-skin] .fx-line { display: grid; gap: 8px; }
+html[data-skin] .fx-line > div { display: grid; gap: 8px; }
+html[data-skin] .fx-now { position: relative; height: 2px; margin: 8px 0 8px 52px; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, transparent) 65%, transparent); }
+html[data-skin] .fx-now::before { content: ""; position: absolute; top: -3px; left: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+html[data-skin] .fx-now span { position: absolute; top: -8px; left: -52px; font-size: 12px; color: var(--accent); }
+html[data-skin] .fx-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 14px; }
+html[data-skin] .fx-sum-k { grid-column: 1 / -1; }
+html[data-skin] .fx-sum .num { font-size: 13px; }
+html[data-skin] .fx-sum .fx-bar { margin-top: 6px; }
+html[data-skin] .fx-sum .fx-lbl0 { margin-bottom: 2px; }
+html[data-skin] .fx-photo {
+  position: relative; margin-bottom: 12px; overflow: hidden; aspect-ratio: 4 / 3; border-radius: 28px;
+  box-shadow: 0 26px 50px -30px rgba(0, 0, 0, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+html[data-skin] .fx-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* стекло подписи плотное: на светлом фото (овсянка) при 0,5 время и «записано» сливались с едой (замер 18.10) */
+html[data-skin] .fx-cap {
+  position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 12px 14px; border-radius: 20px; background: rgba(12, 12, 20, 0.74);
+  -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+html[data-skin] .fx-cap-k { margin-top: 4px; font-size: 13px; color: var(--aura-dim); }
+html[data-skin] .fx-cap-k b { font-size: 17px; font-weight: 300; color: var(--aura-ink); }
+html[data-skin] .fx-cap-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px -4px 2px 0; }
+html[data-skin] .fx-state { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; }
+html[data-skin] .fx-state.ok { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+html[data-skin] .fx-state.seen { color: var(--aura-lav); background: rgba(139, 92, 246, 0.24); }
+html[data-skin] .fx-slot { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; padding: 12px 12px 12px 14px; border: 1px dashed rgba(255, 255, 255, 0.16); border-radius: 24px; }
+html[data-skin] .fx-slot .fx-thumb { opacity: 0.5; }
+
+/* ── цель ── */
+html[data-skin] .fx-goal1 { display: grid; justify-items: center; gap: 16px; padding-top: 22px; }
+html[data-skin] .fx-ring-c .fx-delta { font-size: 14px; }
+html[data-skin] .fx-parts-l { display: grid; width: 100%; }
+html[data-skin] .fx-part { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+html[data-skin] .fx-part:first-child { border-top: 0; }
+html[data-skin] .fx-part-v { flex: none; text-align: right; }
+html[data-skin] .fx-part-v b { margin-right: 4px; font-size: 24px; font-weight: 300; letter-spacing: -0.03em; }
+html[data-skin] .fx-formula { width: 100%; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.06); text-align: center; }
+html[data-skin] .fx-formula:not(.fx-card .fx-formula) { margin: 4px 0 0; border: 0; }
+html[data-skin] .fx-goal2 { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+html[data-skin] .fx-goal2-d { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+html[data-skin] .fx-goal2-s { display: grid; justify-items: end; gap: 4px; padding-bottom: 4px; }
+html[data-skin] .fx-legend { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--aura-faint); }
+html[data-skin] .fx-legend i { display: inline-block; width: 14px; height: 0; margin-left: 6px; border-top: 2px solid var(--aura-ink); }
+html[data-skin] .fx-legend i.plan { border-top: 1.5px dashed rgba(243, 241, 255, 0.5); }
+html[data-skin] .fx-legend i.pace { border-top: 2px dotted var(--warning); }
+html[data-skin] .fx-chart { display: block; width: 100%; height: auto; margin: 10px 0 6px; overflow: visible; }
+html[data-skin] .fx-chart .grid { stroke: rgba(255, 255, 255, 0.06); stroke-width: 1; }
+html[data-skin] .fx-chart :is(.ax, .lb) { font-family: var(--font); font-weight: 300; }
+html[data-skin] .fx-chart .ax { fill: var(--aura-faint); font-size: 11px; }
+html[data-skin] .fx-chart .lb { fill: var(--aura-ink); font-size: 12px; }
+html[data-skin] .fx-chart :is(.ax, .lb).mid { text-anchor: middle; }
+html[data-skin] .fx-chart :is(.ax, .lb).end { text-anchor: end; }
+html[data-skin] .fx-chart .lb.warn { fill: var(--warning); }
+html[data-skin] .fx-chart .lb tspan.w { fill: var(--aura-faint); font-size: 11px; }
+html[data-skin] .fx-chart .plan { fill: none; stroke: rgba(243, 241, 255, 0.38); stroke-width: 1.4; stroke-dasharray: 5 5; }
+html[data-skin] .fx-chart .pace { fill: none; stroke: var(--warning); stroke-width: 1.6; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+html[data-skin] .fx-chart .fact { fill: none; stroke: var(--aura-ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+html[data-skin] .fx-chart .pt { fill: var(--aura-ink); }
+html[data-skin] .fx-chart .now { fill: var(--accent); stroke: #0d0c13; stroke-width: 2; }
+html[data-skin] .fx-chart .goal { fill: none; stroke: var(--aura-ink); stroke-width: 1.5; }
+html[data-skin] .fx-warnline { margin-top: 4px; font-size: 13px; line-height: 1.35; color: var(--warning); }
+html[data-skin] .fx-bul { padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+html[data-skin] .fx-bul:first-child { padding-top: 2px; border-top: 0; }
+html[data-skin] .fx-bul .fx-meter-row b { font-size: 20px; font-weight: 300; }
+html[data-skin] .fx-bul .fx-faint { margin-top: 6px; }
+html[data-skin] .fx-path { position: relative; height: 100px; margin: 18px 12px 8px; }
+html[data-skin] .fx-path-l { position: absolute; top: 46px; left: 0; right: 0; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); }
+html[data-skin] .fx-path-l i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: inherit; background: var(--accent); transform-origin: left; }
+html[data-skin] .fx-path-l b.plan { position: absolute; top: -5px; width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; background: rgba(243, 241, 255, 0.6); }
+html[data-skin] .fx-path-s { position: absolute; top: 41px; display: flex; flex-direction: column; align-items: center; gap: 3px; white-space: nowrap; transform: translateX(-50%); }
+html[data-skin] .fx-path-s i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: #0d0c13; box-shadow: inset 0 0 0 2px rgba(243, 241, 255, 0.5); }
+html[data-skin] .fx-path-s.now { top: auto; bottom: calc(100% - 55px); flex-direction: column-reverse; }
+html[data-skin] .fx-path-s.now i { background: var(--accent); box-shadow: 0 0 0 3px #0d0c13; }
+html[data-skin] .fx-path-s.goal { top: 39px; }
+html[data-skin] .fx-path-s.goal i { width: 18px; height: 18px; box-shadow: inset 0 0 0 2px var(--aura-ink); }
+html[data-skin] .fx-path-s b { font-size: 16px; font-weight: 300; }
+html[data-skin] .fx-path-s span { font-size: 11px; color: var(--aura-faint); }
+/* первая остановка идёт сразу за линией: :first-of-type ловил саму линию (тоже div), «старт» вылезал за карточку */
+html[data-skin] .fx-path-l + .fx-path-s { align-items: flex-start; transform: translateX(-7px); }
+html[data-skin] .fx-path-s:last-of-type { align-items: flex-end; transform: translateX(calc(-100% + 7px)); }
+
+/* — вход экрана: ступенями, один раз; кольца, полосы и линия графика наливаются — */
+html[data-skin] .aura-enter .fx-e { animation: aura-rise 800ms var(--aura-ease) both; animation-delay: calc(var(--i, 0) * 70ms + 140ms); }
+html[data-skin] .aura-enter .fx-ring { animation: aura-ring 1100ms var(--aura-ease) 600ms both; }
+html[data-skin] .aura-enter :is(.fx-bar i, .fx-path-l i) { animation: fx-grow 900ms var(--aura-ease) 500ms both; }
+html[data-skin] .aura-enter .fx-chart .fact { stroke-dasharray: 600; animation: fx-draw 1000ms var(--aura-ease) 500ms both; }
+@keyframes fx-grow { from { transform: scaleX(0); } }
+@keyframes fx-draw { from { stroke-dashoffset: 600; } to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin] .fx, html[data-skin] .fx * { animation: none !important; transition: none !important; }
+}
+
+/* ── тренировка 4 «Сборка»: список гармошкой — строка-кнопка раскрывает упражнение, раскрытое сворачивается шапкой ── */
+html[data-skin] .fx-acc-r { width: 100%; border: 0; color: var(--aura-ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; scroll-margin-top: 12px; }
+html[data-skin] .fx-acc-r .fx-row-t { display: grid; }
+html[data-skin] .fx-acc-r:active { transform: scale(0.985); }
+html[data-skin] .fx-acc { scroll-margin-top: 12px; animation: fx-open 260ms var(--aura-ease); }
+html[data-skin] .fx-acc-h {
+  display: flex; align-items: center; gap: 8px; width: calc(100% + 16px); min-height: 44px; margin: -10px -8px 0; padding: 0 8px;
+  border: 0; border-radius: 16px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+html[data-skin] .fx-acc-h .fx-dim { flex: 1; text-align: right; }
+html[data-skin] .fx-acc-c { display: inline-grid; place-items: center; flex: none; color: var(--aura-faint); transform: rotate(90deg); transition: transform 200ms var(--aura-ease); }
+html[data-skin] .fx-acc-c.up { transform: rotate(-90deg); }
+html[data-skin] .fx-acc + .fx-bento { margin: 0 0 4px; }
+html[data-skin] .fx-tile-b { width: 100%; margin-top: 10px; }
+html[data-skin] .fx-rtile.end { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+html[data-skin] .fx-rtile.end .ah2-lbl { color: var(--accent); }
+@keyframes fx-open { from { opacity: 0; transform: translateY(-6px); } }
+html[data-skin] .fx-tile-bar { margin-top: 14px; }
+html[data-skin] .fx-start { color: var(--accent); letter-spacing: 0.02em; }
+
+/* ── питание 4 «Сборка»: фото — кнопка, под ним раскрывается разбор «AURA видит» ── */
+html[data-skin] .fx-photo.tap { cursor: pointer; }
+html[data-skin] .fx-photo-hit { position: absolute; inset: 0; z-index: 1; width: 100%; border: 0; border-radius: inherit; background: none; cursor: pointer; touch-action: manipulation; }
+html[data-skin] .fx-photo.tap:has(.fx-photo-hit:active) { transform: scale(0.985); transition: transform 160ms var(--aura-ease); }
+html[data-skin] .fx-seen-open { margin: -4px 0 14px; scroll-margin-bottom: 16px; animation: fx-open 260ms var(--aura-ease); }
+html[data-skin] .fx-tie { margin: 0 0 14px; }
+html[data-skin] .fx-tie .fx-faint { margin-top: 8px; font-size: 13px; line-height: 1.4; }
+html[data-skin] .fx-tie .fx-seg + .fx-faint { margin-top: 10px; }
+/* вместо / сверх — выбор стеклом, не ember: ember только «сделано» и «сейчас» */
+html[data-skin] .fx-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 24px; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+html[data-skin] .fx-seg button {
+  min-height: 44px; padding: 0 10px; border: 0; border-radius: 20px; background: none; color: var(--aura-dim); font: inherit; font-size: 14px;
+  cursor: pointer; touch-action: manipulation; transition: background-color 200ms var(--aura-ease), color 200ms var(--aura-ease);
+}
+html[data-skin] .fx-seg button[aria-checked="true"] { color: var(--aura-ink); background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
