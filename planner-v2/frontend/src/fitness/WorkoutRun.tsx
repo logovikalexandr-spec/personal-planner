@@ -243,9 +243,9 @@ const REST: Record<string, [number, number]> = { A: [120, 180], B: [180, 240], C
 const restOf = (code: string) => REST[code[0]] ?? REST.C;
 const mins = (s: number) => fmt(s / 60);
 
-function load(target: string) {
-  const m = target.match(/^([\d,.]+)\s*(кг|см)/);
-  return m ? { w: Number(m[1].replace(",", ".")), unit: m[2], d: m[2] === "см" ? 5 : 2.5 } : { w: 0, unit: "", d: 0 };
+function load(e: Exercise) {
+  const m = e.target.match(/^([\d,.]+)\s*(кг|см)/);
+  return m ? { w: Number(m[1].replace(",", ".")), unit: m[2], d: e.step ?? (m[2] === "см" ? 5 : 2.5) } : { w: 0, unit: "", d: 0 };
 }
 function plan(scheme: string) {
   const m = scheme.match(/(\d+)\s*×\s*(\d+)/);
@@ -263,7 +263,7 @@ function useWorkout(start: Start = START) {
   const list = start.list;
   const [ex, setEx] = useState(() =>
     list.map((e) => {
-      const u = load(e.target), p = plan(e.scheme);
+      const u = load(e), p = plan(e.scheme);
       const sets: SetRow[] = e.sets ?? Array.from({ length: p.n }, () => ({ w: u.w, r: p.r, rir: e.state === "done" ? 2 : null, done: e.state === "done" }));
       const next = sets.find((s) => !s.done);
       return { sets, w: next?.w ?? u.w, r: next?.r ?? p.r };
@@ -320,7 +320,7 @@ function RestTile({ wk }: { wk: Wk }) {
 }
 
 /* ── n5 (18.10): взрыв A — подход отмечается скоростью, не запасом (программа: «каждое — на максимальной скорости;
-   скорость упала — подход закончен», вес и высота растут, только пока скорость не падает — services/program.py).
+   скорость упала — подход закончен», вес растёт, только пока скорость не падает — services/program.py).
    1 «Две кнопки» — быстро и просела поровну; 2 «Главная» — быстро крупно (обычный случай), просела — запасной; 3 «Повторы» —
    все быстро или нажать повтор, на котором скорость упала: подход кончается на нём. ── */
 type Lv = 1 | 2 | 3;
@@ -364,7 +364,7 @@ function SpeedAsk({ v, n, reps, hold, onLog }: { v: Lv; n: number; reps: number;
    3 «Полоса» — над списком полоса шагов-капсул, список свёрнут; сделана — полоса становится строкой, раскрывается A1. ── */
 function useWarm(onDone: () => void) {
   const [done, setDone] = useState(() => WARMUP.map((_, i) => i === 0));
-  const [left, setLeft] = useState(192); // стенд: скакалка идёт, 3:12 из 5:00
+  const [left, setLeft] = useState(192); // стенд: ходьба идёт, 3:12 из 5:00
   const cur = done.findIndex((d) => !d);
   useEffect(() => {
     const id = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
@@ -509,7 +509,7 @@ function startFor(warm: number, speed: number): Start {
   }));
   if (speed) {
     const a = list[0];
-    a.sets = Array.from({ length: 4 }, (_, i) => ({ w: 65, r: 3, rir: null, done: i === 0, ...(i === 0 ? { speed: "fast" as const } : {}) }));
+    a.sets = Array.from({ length: 4 }, (_, i) => ({ w: 6, r: 3, rir: null, done: i === 0, ...(i === 0 ? { speed: "fast" as const } : {}) }));
     return { list, open: 0, rest: { at: 0, left: 94, total: 120, on: true }, elapsed: 14 };
   }
   return { list, open: -1, rest: { at: 0, left: 120, total: 120, on: false }, elapsed: 4 };  // пока разминка, ниже всё свёрнуто
@@ -538,7 +538,7 @@ function V4({ warm = 0, speed = 0 }: { warm?: 0 | Lv; speed?: 0 | Lv }) {
           : <WarmRow w={w} k={1} onOpen={() => { setWOpen(true); wk.setOpen(-1); }} />)}
         {wk.list.map((e, k) => {
           const x = wk.ex[k], n = x.sets.filter((s) => s.done).length, all = n === x.sets.length;
-          const cur = x.sets.findIndex((s) => !s.done), u = load(e.target);
+          const cur = x.sets.findIndex((s) => !s.done), u = load(e);
           const power = speed > 0 && e.code.startsWith("A");
           return k === wk.open ? (
             <Fragment key={e.code}>
@@ -559,7 +559,7 @@ function V4({ warm = 0, speed = 0 }: { warm?: 0 | Lv; speed?: 0 | Lv }) {
                       <Stepper label="Повторы" value={x.r} unit="повт." step={1} onChange={(r) => wk.patch(k, { r })} />
                     </div>
                     {power ? (
-                      <SpeedAsk v={speed as Lv} n={cur + 1} reps={x.r} hold={u.unit === "см" ? "высоту" : "вес"} onLog={(s, r) => wk.log(k, null, s, r)} />
+                      <SpeedAsk v={speed as Lv} n={cur + 1} reps={x.r} hold="вес" onLog={(s, r) => wk.log(k, null, s, r)} />
                     ) : (
                       <>
                         <div className="fx-ask">Сделал подход {cur + 1}? Нажми, сколько ещё мог: это запишет подход и включит отдых</div>

@@ -50,7 +50,7 @@ def test_scheme_by_block_and_rest():
     assert (p1["sets"], p1["lo"], p1["rest_s"]) == (4, 6, 180)
     assert (p2["sets"], p2["lo"]) == (5, 4)
     b3 = prog.block_on(BLOCKS, date(2026, 12, 14))
-    assert "прыжка" in prog.prescribe(squat, b3)["note"]
+    assert "броска медбола" in prog.prescribe(squat, b3)["note"]
     assert prog.prescribe(te(role="mass", lo=8, hi=12, sets=3), B1)["rest_s"] == 90
 
 
@@ -175,7 +175,7 @@ def test_plain_strips_markdown():
 
 SPEC = {
     "Низ · Сила (A)": [("Дыхание 90/90 (разминка)", 1, 1, 1, None),
-                       ("Прыжки на тумбу", 3, 3, 3, 50),
+                       ("Броски медбола вверх", 3, 3, 3, 5),
                        ("Приседания со штангой", 4, 6, 6, 100),
                        ("Румынская тяга", 3, 8, 10, 70),
                        ("Подъём ног в висе", 3, 10, 12, None)],
@@ -243,7 +243,9 @@ async def test_rotation_a_b_c_from_where_stopped(db_session):
     nxt = await svc.next_workout(db_session, P, date(2026, 10, 19))
     assert nxt["template"]["name"] == "Низ · Сила (A)" and nxt["session_id"] is None
     assert nxt["block"]["label"] == "Блок 1 «База» · неделя 1" and nxt["factor"] == 1.0
-    assert [w["name"] for w in nxt["warmup"]][:2] == ["Дыхание 90/90", "Скакалка или велотренажёр"]
+    warm = [w["name"] for w in nxt["warmup"]]
+    assert warm[:2] == ["Дыхание 90/90", "Ходьба в подъём или велотренажёр"]
+    assert not any("рыж" in w or "какалк" in w for w in warm)  # прыжков нет (решение 18.10)
     assert all(e["role"] != "warmup" for e in nxt["exercises"])
     await train(db_session, date(2026, 10, 19))
     nxt = await svc.next_workout(db_session, P, date(2026, 10, 20))
@@ -271,13 +273,13 @@ async def test_finish_moves_weights_and_records(db_session):
     ws = await train(db_session, date(2026, 10, 19), done={
         ex["Приседания со штангой"]: (100, [6, 6, 6, 6], 8),
         ex["Румынская тяга"]: (70, [10, 9, 8], 8),
-        ex["Прыжки на тумбу"]: (50, [3, 3, 3], None, "fast"),
+        ex["Броски медбола вверх"]: (5, [3, 3, 3], None, "fast"),
         ex["Подъём ног в висе"]: (0, [12, 12, 12], None),
     })
     by = {i["name"]: i for i in ws.changes["items"]}
     assert (by["Приседания со штангой"]["to"], by["Приседания со штангой"]["dir"]) == (105, "up")
     assert by["Румынская тяга"]["dir"] == "hold"
-    assert by["Прыжки на тумбу"]["to"] == 55 and by["Прыжки на тумбу"]["unit"] == "см"
+    assert by["Броски медбола вверх"]["to"] == 6 and by["Броски медбола вверх"]["unit"] == "кг"
     assert "Подъём ног в висе" not in by
     assert ws.changes["records"] == [] and ws.completed_at is not None
     assert te_of(tpls["A"], ex["Приседания со штангой"]).coach_target_weight == 105
