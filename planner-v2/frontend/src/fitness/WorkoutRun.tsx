@@ -6,7 +6,7 @@ import { Head, Icon, Obj, Ring, Screen, fmt, mmss, step } from "./ui";
 // (решение Александра 18.10: RPE — кнопками); вес и повторы стоят из программы, правятся шагом. После записи — отдых
 // по программе. 1 «Фокус» — одно упражнение крупно; 2 «Лента» — вся тренировка, текущее раскрыто; 3 «Бенто» — плитки;
 // 4 «Сборка» — выбор Александра 18.10: список гармошкой, раскрытое — как в 1, под ним «Отдых» и «Подходы» из 3.
-// Внутри 4 — варианты n5 (18.10): разминка (warm 1–3) и «быстро / просела» у взрыва A (speed 1–3).
+// В 4 — выбор Александра n5 (18.10 «warm-v2 две кнопки»): разминка «Шаг» и «Быстро / Просела» у взрыва A.
 
 const now = WORKOUT.exercises.find((e) => e.state === "now")!;
 const nextEx = WORKOUT.exercises.find((e) => e.state === "next")!;
@@ -321,49 +321,25 @@ function RestTile({ wk }: { wk: Wk }) {
 
 /* ── n5 (18.10): взрыв A — подход отмечается скоростью, не запасом (программа: «каждое — на максимальной скорости;
    скорость упала — подход закончен», вес растёт, только пока скорость не падает — services/program.py).
-   1 «Две кнопки» — быстро и просела поровну; 2 «Главная» — быстро крупно (обычный случай), просела — запасной; 3 «Повторы» —
-   все быстро или нажать повтор, на котором скорость упала: подход кончается на нём. ── */
-type Lv = 1 | 2 | 3;
-
-function SpeedAsk({ v, n, reps, hold, onLog }: { v: Lv; n: number; reps: number; hold: string; onLog: (s: Speed, r?: number) => void }) {
-  if (v === 1)
-    return (
-      <>
-        <div className="fx-ask">Сделал подход {n}? Как шла скорость: нажатие запишет подход и включит отдых</div>
-        <div className="fx-rir tall fx-spd" role="group" aria-label="Как шла скорость">
-          <button className="fx-rir-b" onClick={() => onLog("fast")}><b>Быстро</b><span>скорость держалась</span></button>
-          <button className="fx-rir-b" onClick={() => onLog("slow")}><b>Просела</b><span>подход закончен</span></button>
-        </div>
-        <div className="fx-faint fx-spd-n">Просела хоть раз: {hold} держим, пока скорость не вернётся</div>
-      </>
-    );
-  if (v === 2)
-    return (
-      <>
-        <div className="fx-ask">Подход {n} шёл быстро? Нажатие запишет его и включит отдых</div>
-        <button className="fx-rir-b fx-spd-main" onClick={() => onLog("fast")}><b>Быстро</b><span>все {reps} на скорости</span></button>
-        <button className="fx-pill ghost sm fx-spd-alt" onClick={() => onLog("slow")}>Скорость просела</button>
-      </>
-    );
+   «Две кнопки» — быстро и просела поровну (выбор Александра 18.10). ── */
+function SpeedAsk({ n, onLog }: { n: number; onLog: (s: Speed) => void }) {
   return (
     <>
-      <div className="fx-ask">Подход {n}: скорость упала? Нажми повтор, на котором упала, подход закончится на нём</div>
-      <div className="fx-sets fx-reps" style={{ gridTemplateColumns: `repeat(${reps}, 1fr)` }} role="group" aria-label="Повтор, на котором упала скорость">
-        {Array.from({ length: reps }, (_, i) => (
-          <button key={i} className="fx-set fx-rep" onClick={() => onLog("slow", i + 1)}><b className="num">{i + 1}</b><span>упала тут</span></button>
-        ))}
+      <div className="fx-ask">Сделал подход {n}? Как шла скорость: нажатие запишет подход и включит отдых</div>
+      <div className="fx-rir tall fx-spd" role="group" aria-label="Как шла скорость">
+        <button className="fx-rir-b" onClick={() => onLog("fast")}><b>Быстро</b><span>скорость держалась</span></button>
+        <button className="fx-rir-b" onClick={() => onLog("slow")}><b>Просела</b><span>подход закончен</span></button>
       </div>
-      <button className="fx-rir-b fx-spd-main" onClick={() => onLog("fast")}><b>Все быстро</b><span>записать подход {n}</span></button>
+      <div className="fx-faint fx-spd-n">Просела хоть раз: вес держим, пока скорость не вернётся</div>
     </>
   );
 }
 
-/* ── n5 (18.10): разминка программы, 10 мин (WARMUP): шаги с минутами идут по таймеру, отметка — нажатием; последний
-   шаг раскрывает A1, как последний подход раскрывает следующее упражнение. 1 «Список» — W первой строкой гармошки,
-   внутри шаги с таймером в строке; 2 «Шаг» — как «Фокус»: один шаг крупно, под ним плитки таймера и разминки;
-   3 «Полоса» — над списком полоса шагов-капсул, список свёрнут; сделана — полоса становится строкой, раскрывается A1. ── */
-function useWarm(onDone: () => void) {
-  const [done, setDone] = useState(() => WARMUP.map((_, i) => i === 0));
+/* ── n5 (18.10): разминка программы, 10 мин (WARMUP): шаги с минутами идут по таймеру, отметка — «Готово»; последний
+   шаг раскрывает A1, как последний подход раскрывает следующее упражнение. «Шаг» (выбор Александра 18.10) — как «Фокус»:
+   один шаг крупно, капсулы шагов, под ним плитки таймера шага и всей разминки; свёрнута — строка W гармошки. ── */
+function useWarm(going: boolean, onDone: () => void) {
+  const [done, setDone] = useState(() => WARMUP.map((_, i) => !going || i === 0));
   const [left, setLeft] = useState(192); // стенд: ходьба идёт, 3:12 из 5:00
   const cur = done.findIndex((d) => !d);
   useEffect(() => {
@@ -383,11 +359,6 @@ function useWarm(onDone: () => void) {
   return { done, cur, left, tick, n: done.filter(Boolean).length };
 }
 type Warm = ReturnType<typeof useWarm>;
-
-const stepTime = (w: Warm, i: number) => {
-  const m = WARMUP[i].min;
-  return m ? (i === w.cur ? mmss(w.left) : `${m} мин`) : "";
-};
 
 function WarmRow({ w, onOpen, k }: { w: Warm; onOpen: () => void; k: number }) {
   const all = w.cur < 0;
@@ -414,31 +385,8 @@ function WarmHead({ w, onClose, sub }: { w: Warm; onClose: () => void; sub: stri
   );
 }
 
-/** 1 «Список»: шаги строками, у идущего — таймер. */
-function Warm1({ w, onClose }: { w: Warm; onClose: () => void }) {
-  return (
-    <section className="aura-glass fx-card fx-acc fx-e" style={step(1)}>
-      <WarmHead w={w} onClose={onClose} sub="10 мин · без усталости" />
-      <h2 className="fx-title">Разминка</h2>
-      <div className="fx-wsteps">
-        {WARMUP.map((s, i) => (
-          <button key={s.name} className={`fx-wstep${w.done[i] ? " done" : i === w.cur ? " now" : ""}`} onClick={() => w.tick(i)} aria-pressed={w.done[i]}>
-            {w.done[i] ? <i className="fx-tick"><Icon n="check" size={13} /></i> : <span className="fx-wnum num">{i + 1}</span>}
-            <span className="fx-row-t">
-              <span className="fx-row-n">{s.name}</span>
-              {s.how && i === w.cur && <span className="fx-faint">{s.how}</span>}
-            </span>
-            <span className={`fx-wmin num${i === w.cur && s.min ? " on" : ""}`}>{stepTime(w, i)}</span>
-          </button>
-        ))}
-      </div>
-      <div className="fx-faint">Сделал шаг, нажми его. После последнего откроется A1</div>
-    </section>
-  );
-}
-
-/** 2 «Шаг»: один шаг крупно, «Готово» — следующий; под ним таймер шага и вся разминка. */
-function Warm2({ w, onClose, first }: { w: Warm; onClose: () => void; first: Exercise }) {
+/** Один шаг крупно, «Готово» — следующий; под ним таймер шага и вся разминка. */
+function WarmStep({ w, onClose, first }: { w: Warm; onClose: () => void; first: Exercise }) {
   const i = Math.max(w.cur, 0), s = WARMUP[i], nx = WARMUP[i + 1];
   const pct = s.min ? ((s.min * 60 - w.left) / (s.min * 60)) * 100 : 0;
   return (
@@ -478,36 +426,14 @@ function Warm2({ w, onClose, first }: { w: Warm; onClose: () => void; first: Exe
   );
 }
 
-/** 3 «Полоса»: шаги капсулами над списком; сделана — строкой. */
-function Warm3({ w }: { w: Warm }) {
-  if (w.cur < 0)
-    return (
-      <div className="fx-row done fx-warm3 fx-e" style={step(0)}>
-        <i className="fx-tick lg"><Icon n="check" size={15} /></i>
-        <span className="fx-row-t"><span className="fx-row-n">Разминка</span><span className="fx-faint">10 мин · сделана</span></span>
-      </div>
-    );
-  return (
-    <section className="aura-glass fx-card sm fx-warm3 fx-e" style={step(0)}>
-      <div className="fx-ex-top"><span className="fx-lbl0">Разминка · 10 мин</span><span className="fx-faint num">{w.n} / {WARMUP.length}</span></div>
-      <div className="fx-map">
-        {WARMUP.map((s, i) => (
-          <button key={s.name} className={`fx-mapc fx-wchip ${w.done[i] ? "done" : i === w.cur ? "now" : ""}`} onClick={() => w.tick(i)} aria-pressed={w.done[i]}>
-            {w.done[i] ? <Icon n="check" size={13} /> : null}{s.short}{stepTime(w, i) ? <b className="num">{stepTime(w, i)}</b> : null}
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** Стенд n5: та же тренировка до начала — разминка идёт (warm) или идёт A1 после первого быстрого подхода (speed). */
-function startFor(warm: number, speed: number): Start {
-  if (!warm && !speed) return START;
+/** Стенд: тренировка идёт (run, разминка сделана), разминка идёт (warm) или идёт A1 после первого быстрого подхода (speed). */
+type Phase = "run" | "warm" | "speed";
+function startFor(phase: Phase): Start {
+  if (phase === "run") return START;
   const list: Exercise[] = WORKOUT.exercises.map((e, k) => ({
-    ...e, note: undefined, sets: undefined, state: k === 0 && speed ? "now" : "next",
+    ...e, note: undefined, sets: undefined, state: k === 0 && phase === "speed" ? "now" : "next",
   }));
-  if (speed) {
+  if (phase === "speed") {
     const a = list[0];
     a.sets = Array.from({ length: 4 }, (_, i) => ({ w: 6, r: 3, rir: null, done: i === 0, ...(i === 0 ? { speed: "fast" as const } : {}) }));
     return { list, open: 0, rest: { at: 0, left: 94, total: 120, on: true }, elapsed: 14 };
@@ -515,10 +441,10 @@ function startFor(warm: number, speed: number): Start {
   return { list, open: -1, rest: { at: 0, left: 120, total: 120, on: false }, elapsed: 4 };  // пока разминка, ниже всё свёрнуто
 }
 
-function V4({ warm = 0, speed = 0 }: { warm?: 0 | Lv; speed?: 0 | Lv }) {
-  const wk = useWorkout(startFor(warm, speed));
-  const [wOpen, setWOpen] = useState(warm === 1 || warm === 2);
-  const w = useWarm(() => { setWOpen(false); wk.setOpen(0); });
+function V4({ phase = "run" }: { phase?: Phase }) {
+  const wk = useWorkout(startFor(phase));
+  const [wOpen, setWOpen] = useState(phase === "warm");
+  const w = useWarm(phase === "warm", () => { setWOpen(false); wk.setOpen(0); });
   const was = useRef(wk.open);   // прокрутка — только когда раскрытое сменилось (StrictMode дважды зовёт эффект)
   useEffect(() => {
     if (was.current === wk.open) return;
@@ -526,23 +452,19 @@ function V4({ warm = 0, speed = 0 }: { warm?: 0 | Lv; speed?: 0 | Lv }) {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     document.querySelector(`[data-ex="${wk.open}"]`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   }, [wk.open]);
-  const warmOpen = (warm === 1 || warm === 2) && wOpen && wk.open < 0;
-  const shift = warm === 1 || warm === 2 ? 1 : 0;
   return (
     <Screen>
       <Head title={WORKOUT.title} sub={WORKOUT.block} />
-      {warm === 3 && <Warm3 w={w} />}
       <div className="fx-list">
-        {(warm === 1 || warm === 2) && (warmOpen
-          ? (warm === 1 ? <Warm1 w={w} onClose={() => setWOpen(false)} /> : <Warm2 w={w} onClose={() => setWOpen(false)} first={wk.list[0]} />)
-          : <WarmRow w={w} k={1} onOpen={() => { setWOpen(true); wk.setOpen(-1); }} />)}
+        {wOpen && wk.open < 0
+          ? <WarmStep w={w} onClose={() => setWOpen(false)} first={wk.list[0]} />
+          : <WarmRow w={w} k={1} onOpen={() => { setWOpen(true); wk.setOpen(-1); }} />}
         {wk.list.map((e, k) => {
           const x = wk.ex[k], n = x.sets.filter((s) => s.done).length, all = n === x.sets.length;
           const cur = x.sets.findIndex((s) => !s.done), u = load(e);
-          const power = speed > 0 && e.code.startsWith("A");
           return k === wk.open ? (
             <Fragment key={e.code}>
-              <section data-ex={k} className="aura-glass fx-card fx-acc fx-e" style={step(1 + shift + Math.min(k, 4))}>
+              <section data-ex={k} className="aura-glass fx-card fx-acc fx-e" style={step(2 + Math.min(k, 4))}>
                 <button className="fx-acc-h" onClick={() => wk.setOpen(-1)} aria-expanded="true">
                   <span className={`fx-code${all ? "" : " on"}`}>{e.code}</span>
                   <span className="fx-dim">{e.scheme} · цель {e.target}</span>
@@ -558,8 +480,8 @@ function V4({ warm = 0, speed = 0 }: { warm?: 0 | Lv; speed?: 0 | Lv }) {
                       {u.d > 0 && <Stepper label="Вес" value={x.w} unit={u.unit} step={u.d} onChange={(w) => wk.patch(k, { w })} />}
                       <Stepper label="Повторы" value={x.r} unit="повт." step={1} onChange={(r) => wk.patch(k, { r })} />
                     </div>
-                    {power ? (
-                      <SpeedAsk v={speed as Lv} n={cur + 1} reps={x.r} hold="вес" onLog={(s, r) => wk.log(k, null, s, r)} />
+                    {e.code.startsWith("A") ? (
+                      <SpeedAsk n={cur + 1} onLog={(s) => wk.log(k, null, s)} />
                     ) : (
                       <>
                         <div className="fx-ask">Сделал подход {cur + 1}? Нажми, сколько ещё мог: это запишет подход и включит отдых</div>
@@ -569,7 +491,7 @@ function V4({ warm = 0, speed = 0 }: { warm?: 0 | Lv; speed?: 0 | Lv }) {
                   </>
                 )}
               </section>
-              <div className="ah2-bento fx-bento fx-e" style={step(2 + shift + Math.min(k, 4))}>
+              <div className="ah2-bento fx-bento fx-e" style={step(3 + Math.min(k, 4))}>
                 <RestTile wk={wk} />
                 <div className="aura-glass ah2-tile">
                   <div className="ah2-lbl">Подходы</div>
@@ -580,7 +502,7 @@ function V4({ warm = 0, speed = 0 }: { warm?: 0 | Lv; speed?: 0 | Lv }) {
               </div>
             </Fragment>
           ) : (
-            <button key={e.code} data-ex={k} className={`fx-row fx-acc-r fx-e${all ? " done" : ""}`} style={step(1 + shift + Math.min(k, 4))}
+            <button key={e.code} data-ex={k} className={`fx-row fx-acc-r fx-e${all ? " done" : ""}`} style={step(2 + Math.min(k, 4))}
               onClick={() => wk.setOpen(k)} aria-expanded="false">
               {all ? <i className="fx-tick lg"><Icon n="check" size={15} /></i> : <span className={`fx-code${n ? " on" : ""}`}>{e.code}</span>}
               <span className="fx-row-t">
@@ -598,6 +520,6 @@ function V4({ warm = 0, speed = 0 }: { warm?: 0 | Lv; speed?: 0 | Lv }) {
   );
 }
 
-export function WorkoutRun({ v, warm = 0, speed = 0 }: { v: 1 | 2 | 3 | 4; warm?: 0 | Lv; speed?: 0 | Lv }) {
-  return v === 4 ? <V4 warm={warm} speed={speed} /> : v === 2 ? <V2 /> : v === 3 ? <V3 /> : <V1 />;
+export function WorkoutRun({ v, phase }: { v: 1 | 2 | 3 | 4; phase?: Phase }) {
+  return v === 4 ? <V4 phase={phase} /> : v === 2 ? <V2 /> : v === 3 ? <V3 /> : <V1 />;
 }
