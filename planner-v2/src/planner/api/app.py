@@ -7,6 +7,7 @@ from planner.api.routes import (
     attachments,
     checkitems,
     counts,
+    goal,
     health,
     inbox,
     me,
@@ -39,6 +40,7 @@ def create_app() -> FastAPI:
     app.include_router(milestones.router)
     app.include_router(workouts.router)
     app.include_router(nutrition.router)
+    app.include_router(goal.router)
 
     # Telegram кэширует Mini App агрессивно. index.html (HTML) не кэшируем,
     # чтобы новые сборки (с новыми hashed-ассетами) всегда подхватывались.

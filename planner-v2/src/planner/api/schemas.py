@@ -551,6 +551,8 @@ class WorkoutSessionOut(BaseModel):
     noted_at: datetime | None = None
     rest: dict | None = None
     server_now: datetime | None = None
+    created_at: datetime | None = None
+    aura_at: datetime | None = None  # когда Mac последний раз забирал очередь (services/aura.py)
     model_config = {"from_attributes": True}
 
 
@@ -633,6 +635,7 @@ class DayOut(BaseModel):
     meals: list[MealOut] = []
     totals: DayTotalsOut = DayTotalsOut()
     in_norm: bool = False
+    aura_at: datetime | None = None  # когда Mac последний раз забирал очередь (services/aura.py)
 
 
 class MealTieIn(BaseModel):

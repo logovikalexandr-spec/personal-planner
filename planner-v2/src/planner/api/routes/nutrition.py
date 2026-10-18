@@ -28,6 +28,7 @@ from planner.api.schemas import (
     NutritionTargetOut,
 )
 from planner.config import Settings, get_settings
+from planner.services import aura
 from planner.services import nutrition as svc
 
 router = APIRouter(prefix="/api")
@@ -57,6 +58,7 @@ async def get_day(project_id: int, day: date_cls, _: Owner, db: Db):
         meals=[_meal_out(m, m.id in closed) for m in meals],
         totals=DayTotalsOut(**totals),
         in_norm=svc.day_in_norm(totals, t),
+        aura_at=aura.last(),
     )
 
 
@@ -185,6 +187,7 @@ async def record_manual(meal_id: int, payload: MealManualIn, _: Owner, db: Db):
 @router.get("/nutrition/queue", response_model=list[MealQueueOut])
 async def photo_queue(_: Owner, db: Db):
     """Снимки, которые ждут AURA, — забирает Mac (такт планировщика ALEX, подписка)."""
+    aura.ping()
     return await svc.photo_queue(db)
 
 

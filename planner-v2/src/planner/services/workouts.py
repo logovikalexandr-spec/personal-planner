@@ -239,6 +239,12 @@ async def _program_sessions(session, project_id: int) -> tuple[list[WorkoutTempl
     return tpls, list((await session.execute(q)).scalars().all())
 
 
+async def done_dates(session, project_id: int) -> list[date_cls]:
+    """Дни сделанных тренировок программы — закрытых, с хоть одним рабочим подходом (для % цели)."""
+    _, done = await _program_sessions(session, project_id)
+    return [ws.date for ws in done if any(s.done and not s.is_warmup for s in ws.sets)]
+
+
 def _work_sets(ws: WorkoutSession, exercise_id: int) -> list[dict]:
     return [{"weight": s.weight, "reps": s.reps, "rpe": s.rpe, "speed": s.speed}
             for s in ws.sets if s.exercise_id == exercise_id and s.done and not s.is_warmup]

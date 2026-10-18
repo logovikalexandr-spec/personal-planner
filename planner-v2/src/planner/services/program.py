@@ -24,6 +24,7 @@ MAX_DROPS = 2
 NEW_BLOCK_PCT = {2: 0.82, 3: 0.85}  # основное (B) в новом блоке — от расчётного максимума
 DELOAD_WEIGHT = 0.90  # разгрузка: подходов вдвое меньше, веса −10 %
 COMEBACK = (0.65, 0.80, 0.90)  # перерыв больше 4 недель: 60–70 % и возврат за 2–3 тренировки
+START_KG = 78.8  # тренер/программа.md «Цель: 78,8 → 84 кг к 31.12» — начало линии веса в % цели
 
 BLOCKS_2026 = [  # num, name, kind, start, end, rir_min (запас в основном B)
     (1, "База", "block", date(2026, 10, 19), date(2026, 11, 8), 2),
@@ -224,7 +225,7 @@ def prescribe(te, block: Block | None, factor: float = 1.0, weight: float | None
         w = floor_to(w * factor, te.step or 2.5)
     return {"te_id": te.id, "exercise_id": te.exercise_id, "code": te.code, "role": role,
             "load": te.load or "kg", "unit": "см" if te.load == "cm" else "кг",
-            "sets": sets, "lo": sc["lo"], "hi": sc["hi"], "weight": w,
+            "sets": sets, "lo": sc["lo"], "hi": sc["hi"], "weight": w, "step": te.step or 2.5,
             "rest_s": REST_S[role], "note": note, "hold": sc["hold"]}
 
 

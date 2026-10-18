@@ -311,7 +311,11 @@ def test_day_in_norm(ctx):
         json={"name": "Торт", "kcal": 500},
         headers=HDR,
     )
-    assert _day(c, pid)["in_norm"] is False  # 120 % ккал
+    assert _day(c, pid)["in_norm"] is True  # 120 % ккал — на массе перебор не провал
+    low = _photo(c, pid, at="2026-10-19T17:30:00Z").json()["id"]
+    c.delete(f"/api/meals/{mid}", headers=HDR)
+    _seen(c, low, items=[{"n": "Ужин", "g": 500, "kcal": 1400, "p": 60, "f": 40, "c": 150}])
+    assert _day(c, pid)["in_norm"] is False  # ккал 95 %, белок 60 %
 
 
 def test_week_counts_closed_place_once(ctx):

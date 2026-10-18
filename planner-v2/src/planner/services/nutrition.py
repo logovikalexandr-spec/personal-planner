@@ -204,8 +204,8 @@ def _extract_json(raw: str) -> dict | None:
 # nutrition-photo-via-aura-subscription).
 
 TIE_WINDOW_MIN = 90                # снимок в ±90 мин от планового приёма — «вместо» него
-NORM_KCAL = (0.90, 1.15)           # «день в норме» для % цели: ккал 90–115 % цели …
-NORM_PROTEIN = 0.90                # … и белок не ниже 90 % цели
+NORM_KCAL = 0.90                   # «день в норме» для % цели: ккал и белок не ниже 90 % цели
+NORM_PROTEIN = 0.90                # (согласовано 18.10; перебор ккал — не провал)
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 EATEN = ("photo", "manual")
 _LIMITS = {"g": 3000, "kcal": 5000, "p": 500, "f": 500, "c": 800}
@@ -285,9 +285,8 @@ def day_totals(meals: list[MealLog]) -> dict:
 def day_in_norm(totals: dict, target) -> bool:
     if target is None or not target.kcal or not totals.get("kcal"):
         return False
-    k = totals["kcal"] / target.kcal
     p_ok = not target.protein or totals["protein"] >= NORM_PROTEIN * target.protein
-    return NORM_KCAL[0] <= k <= NORM_KCAL[1] and p_ok
+    return totals["kcal"] >= NORM_KCAL * target.kcal and p_ok
 
 
 def _image_ext(content: bytes) -> str | None:

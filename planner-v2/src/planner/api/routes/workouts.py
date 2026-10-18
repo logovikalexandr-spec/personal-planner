@@ -22,7 +22,7 @@ from planner.api.schemas import (
     WorkoutSessionOut,
     WorkoutStartIn,
 )
-from planner.services import coach
+from planner.services import aura, coach
 from planner.services import workouts as svc
 
 router = APIRouter(prefix="/api")
@@ -35,6 +35,7 @@ def _out(ws) -> WorkoutSessionOut:
     out = WorkoutSessionOut.model_validate(ws)
     out.rest = svc.rest_state(ws)
     out.server_now = datetime.now(UTC)
+    out.aura_at = aura.last()
     return out
 
 
@@ -84,6 +85,7 @@ async def start_workout(project_id: int, payload: WorkoutStartIn, _: Owner, db: 
 @router.get("/workouts/queue")
 async def letter_queue(_: Owner, db: Db):
     """Закрытые тренировки без письма — для AURA на Mac; с правилами и контекстом программы."""
+    aura.ping()
     return {"context": coach.letter_context(), "items": await svc.letter_queue(db)}
 
 
