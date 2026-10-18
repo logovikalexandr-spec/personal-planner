@@ -63,9 +63,10 @@ async def list_workouts(project_id: int, _: Owner, db: Db):
 
 
 @router.get("/projects/{project_id}/workouts/next")
-async def next_workout(project_id: int, _: Owner, db: Db, on: date_cls | None = None):
-    """Что сегодня по программе: тренировка по кругу, блок, перерыв, разминка, веса и отдых."""
-    plan = await svc.next_workout(db, project_id, on)
+async def next_workout(project_id: int, _: Owner, db: Db, on: date_cls | None = None,
+                       template_id: int | None = None):
+    """Что сегодня по программе: тренировка по кругу (или выбранная), блок, перерыв, разминка, веса и отдых."""
+    plan = await svc.next_workout(db, project_id, on, template_id)
     await db.commit()  # брошенная вчера тренировка закрыта по отмеченным подходам
     if plan is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no workout templates")

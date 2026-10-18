@@ -101,7 +101,10 @@ function ProgressChart({ data }: { data: { date: string; value: number }[] }) {
 
 type LiveSets = Record<number, WSet[]>;
 
-export function WorkoutLog({ goalId, goalName, onBack, api }: { goalId: number; goalName: string; onBack: () => void; api: WorkoutApi }) {
+// onStart — облик AURA: тренировка идёт экраном тренера (программа, разминка, отдых); stamp — перечитать после него
+export function WorkoutLog({ goalId, goalName, onBack, api, onStart, stamp }: {
+  goalId: number; goalName: string; onBack: () => void; api: WorkoutApi; onStart?: (t: WTemplate) => void; stamp?: number;
+}) {
   void goalId;
   const [view, setView] = useState<{ m: "list" } | { m: "active"; t: WTemplate; existing?: WSession } | { m: "exercise"; ex: WExercise }>({ m: "list" });
   const [templates, setTemplates] = useState<WTemplate[]>([]);
@@ -115,7 +118,7 @@ export function WorkoutLog({ goalId, goalName, onBack, api }: { goalId: number; 
     void Promise.all([api.getTemplates(), api.getExercises(), api.getWorkouts()]).then(([t, e, s]) => {
       setTemplates(t); setExercises(e); setSessions(s); setReady(true);
     });
-  }, [api]);
+  }, [api, stamp]);
 
   const toggle = (k: string) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
 
@@ -154,7 +157,7 @@ export function WorkoutLog({ goalId, goalName, onBack, api }: { goalId: number; 
             const done = doneNames.has(t.name);
             const isNext = !done && t.name === nextName;
             return (
-              <button key={t.id} className={"wl-tpl" + (isNext ? " next" : "") + (done ? " is-done" : "")} onClick={() => setView({ m: "active", t })}>
+              <button key={t.id} className={"wl-tpl" + (isNext ? " next" : "") + (done ? " is-done" : "")} onClick={() => (onStart ? onStart(t) : setView({ m: "active", t }))}>
                 <span className="wl-tpl-ico">{tplEmoji(t.name)}</span>
                 <span className="grow" style={{ textAlign: "left" }}>
                   <div style={{ fontWeight: 600, fontSize: 15 }}>{t.name}</div>

@@ -204,7 +204,10 @@ export function Goals() {
   const [nutritionGoalId, setNutritionGoalId] = useState<number | null>(null);
   const nutritionGoalName = projects.find((p) => p.id === nutritionGoalId)?.name ?? "Цель";
   const [goalOf, setGoalOf] = useState<Record<number, Goal | null>>({});
-  const [fit, setFit] = useState<{ pid: number; screen: Fit } | null>(null);
+  // облик AURA: «Тренировки» и «Питание» — прежние главные (неделя, A/B/C, история; неделя питания),
+  // из них — экраны тренера и дня (fit); «Цель» — сразу экран цели
+  const [fit, setFit] = useState<{ pid: number; screen: Fit; templateId?: number; on?: string } | null>(null);
+  const [stamp, setStamp] = useState(0);
   const fitPid = fit?.pid;
   const fitApi = useMemo(() => (fitPid == null ? null : httpApi(fitPid)), [fitPid]);
 
@@ -260,7 +263,7 @@ export function Goals() {
     void load();
   }, [load]);
   useRefreshSignal(load); // pull-to-refresh
-  const closeFit = useCallback(() => { setFit(null); void load(true); }, [load]);
+  const closeFit = useCallback(() => { setFit(null); setStamp((n) => n + 1); void load(true); }, [load]);
 
   const skin = currentSkin();
   const pulse = useMemo(() => {
@@ -344,7 +347,8 @@ export function Goals() {
           <div className="seclbl">Активные</div>
           {projects.map((p) => (
             <ProjectCard key={p.id} p={p} stages={stagesByProject[p.id] ?? []} goal={skin ? goalOf[p.id] : null}
-              onFit={skin ? (screen) => setFit({ pid: p.id, screen }) : undefined}
+              onFit={skin ? (screen) => (screen === "workout" ? setWorkoutGoalId(p.id)
+                : screen === "food" ? setNutritionGoalId(p.id) : setFit({ pid: p.id, screen })) : undefined}
               onOpenWorkout={() => setWorkoutGoalId(p.id)} onOpenNutrition={() => setNutritionGoalId(p.id)} />
           ))}
         </>
@@ -361,15 +365,9 @@ export function Goals() {
             goalName={workoutGoalName}
             api={workoutApi}
             onBack={() => setWorkoutGoalId(null)}
+            onStart={skin ? (t) => setFit({ pid: workoutGoalId, screen: "workout", templateId: t.id }) : undefined}
+            stamp={stamp}
           />
-        </div>
-      )}
-
-      {fit && fitApi && (
-        <div className="fx-overlay" data-testid={`fit-overlay-${fit.screen}`}>
-          {fit.screen === "workout" ? <WorkoutRun api={fitApi} onBack={closeFit} />
-            : fit.screen === "food" ? <FoodDay api={fitApi} onBack={closeFit} />
-            : <GoalChance api={fitApi} onBack={closeFit} />}
         </div>
       )}
 
@@ -379,7 +377,18 @@ export function Goals() {
             goalId={nutritionGoalId}
             goalName={nutritionGoalName}
             onBack={() => setNutritionGoalId(null)}
+            onOpenDay={skin ? (iso) => setFit({ pid: nutritionGoalId, screen: "food", on: iso }) : undefined}
+            stamp={stamp}
           />
+        </div>
+      )}
+
+      {/* после главных: экран тренера и дня ложится поверх них */}
+      {fit && fitApi && (
+        <div className="fx-overlay" data-testid={`fit-overlay-${fit.screen}`}>
+          {fit.screen === "workout" ? <WorkoutRun api={fitApi} onBack={closeFit} templateId={fit.templateId} />
+            : fit.screen === "food" ? <FoodDay api={fitApi} onBack={closeFit} on={fit.on} />
+            : <GoalChance api={fitApi} onBack={closeFit} />}
         </div>
       )}
     </div>

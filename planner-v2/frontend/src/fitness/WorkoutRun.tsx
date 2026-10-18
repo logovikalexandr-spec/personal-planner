@@ -406,20 +406,21 @@ type View =
   | { kind: "run"; plan: DayPlan; session: Session | null }
   | { kind: "sum"; session: Session };
 
-/** «Тренировки» цели: план дня с сервера → тренировка → «Завершить» → итог с письмом AURA. */
-export function WorkoutRun({ api, onBack }: { api: FitApi; onBack: () => void }) {
+/** Тренировка цели: план дня с сервера → тренировка → «Завершить» → итог с письмом AURA.
+ *  templateId — тренировка, выбранная на главной «Тренировок»; без него — следующая по кругу. */
+export function WorkoutRun({ api, onBack, templateId }: { api: FitApi; onBack: () => void; templateId?: number }) {
   const [v, setV] = useState<View>({ kind: "load" });
   const load = useCallback(async () => {
     setV({ kind: "load" });
     try {
-      const plan = await api.next(clientToday());
+      const plan = await api.next(clientToday(), templateId);
       if (!plan) return setV({ kind: "none" });
       const session = plan.session_id ? await api.session(plan.session_id) : null;
       setV({ kind: "run", plan, session });
     } catch {
       setV({ kind: "net" });
     }
-  }, [api]);
+  }, [api, templateId]);
   useEffect(() => { void load(); }, [load]);
 
   const today = async (date: string) => {

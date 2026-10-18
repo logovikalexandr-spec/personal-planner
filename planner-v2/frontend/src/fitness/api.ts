@@ -78,8 +78,8 @@ export type Manual = { as_plan: boolean; name?: string; kcal?: number; protein?:
 export interface FitApi {
   /** % цели; нет вехи по весу или программы — null. */
   goal(): Promise<Goal | null>;
-  /** Что сегодня по программе; программы нет — null. */
-  next(on: string): Promise<DayPlan | null>;
+  /** Что сегодня по программе (или выбранная тренировка); программы нет — null. */
+  next(on: string, templateId?: number): Promise<DayPlan | null>;
   sessions(): Promise<Session[]>;
   session(id: number): Promise<Session>;
   start(on: string, templateId: number): Promise<Session>;
@@ -112,7 +112,8 @@ export function httpApi(pid: number): FitApi {
   const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
   return {
     goal: () => nullOn404(call<Goal>(`/api/projects/${pid}/goal`)),
-    next: (on) => nullOn404(call<DayPlan>(`/api/projects/${pid}/workouts/next?on=${on}`)),
+    next: (on, templateId) => nullOn404(call<DayPlan>(
+      `/api/projects/${pid}/workouts/next?on=${on}${templateId ? `&template_id=${templateId}` : ""}`)),
     sessions: () => call<Session[]>(`/api/projects/${pid}/workouts`),
     session: (id) => call<Session>(`/api/workouts/${id}`),
     start: (on, templateId) => call<Session>(`/api/projects/${pid}/workouts/start`, post({ date: on, template_id: templateId })),

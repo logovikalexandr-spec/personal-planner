@@ -268,6 +268,18 @@ async def test_start_is_idempotent_and_next_returns_its_plan(db_session):
 
 
 @pytest.mark.asyncio
+async def test_next_takes_template_chosen_on_main_page(db_session):
+    _, tpls, _ = await build(db_session)
+    c = await svc.next_workout(db_session, P, date(2026, 10, 19), tpls["C"].id)
+    assert c["template"]["id"] == tpls["C"].id and c["session_id"] is None
+    a = await svc.start_workout(db_session, P, date(2026, 10, 19))
+    same = await svc.next_workout(db_session, P, date(2026, 10, 19), tpls["A"].id)
+    assert same["session_id"] == a.id
+    b = await svc.next_workout(db_session, P, date(2026, 10, 19), tpls["B"].id)
+    assert b["template"]["id"] == tpls["B"].id and b["session_id"] is None
+
+
+@pytest.mark.asyncio
 async def test_finish_moves_weights_and_records(db_session):
     ex, tpls, _ = await build(db_session)
     ws = await train(db_session, date(2026, 10, 19), done={

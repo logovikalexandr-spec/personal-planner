@@ -95,7 +95,10 @@ function mealEmoji(name: string): string {
   return "🍽";
 }
 
-export function Nutrition({ goalId, goalName, onBack }: { goalId: number; goalName: string; onBack: () => void }) {
+// onOpenDay — облик AURA: день открывается экраном питания с фото; stamp — перечитать после него
+export function Nutrition({ goalId, goalName, onBack, onOpenDay, stamp }: {
+  goalId: number; goalName: string; onBack: () => void; onOpenDay?: (iso: string) => void; stamp?: number;
+}) {
   const today = clientToday();
   const [view, setView] = useState<{ s: "over" } | { s: "day" } | { s: "week" } | { s: "meal"; i: number }>({ s: "over" });
   const [date, setDate] = useState(today);
@@ -111,7 +114,8 @@ export function Nutrition({ goalId, goalName, onBack }: { goalId: number; goalNa
     setDay(d); setWeek(w); setReady(true);
   }, [goalId, date, monday]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, stamp]);
+  const openDay = (iso: string) => { if (onOpenDay) onOpenDay(iso); else { setDate(iso); setView({ s: "day" }); } };
 
   const weekByDate = Object.fromEntries(week.map((d) => [d.date, d]));
   const target = day?.target ?? { kcal: 0, protein: 0, fat: 0, carb: 0 };
@@ -154,9 +158,9 @@ export function Nutrition({ goalId, goalName, onBack }: { goalId: number; goalNa
           <button className="nut-gear nut-head-end" onClick={() => setSheet({ s: "target" })} aria-label="Цель"><IcoGear /></button>
         </div>
         <div className="nut-body">
-          <div onClick={() => setView({ s: "day" })} style={{ cursor: "pointer" }}><DayCard day={day} /></div>
+          <div onClick={() => openDay(today)} style={{ cursor: "pointer" }}><DayCard day={day} /></div>
 
-          <button className="nut-add" onClick={() => setView({ s: "day" })}>
+          <button className="nut-add" onClick={() => openDay(today)}>
             <span className="na-ico"><IcoPlus /></span>Добавить, что съел сегодня
           </button>
 
@@ -290,7 +294,7 @@ export function Nutrition({ goalId, goalName, onBack }: { goalId: number; goalNa
             const st = iso === today ? "today" : (w && w.done > 0 ? "done" : "plan");
             const p = w ? pct(w.kcal, target.kcal) : null;
             return (
-              <div key={iso} className={"nut-wrow " + st} onClick={() => { setDate(iso); setView({ s: "day" }); }}>
+              <div key={iso} className={"nut-wrow " + st} onClick={() => openDay(iso)}>
                 <div className="w-circ">{st === "done" ? <IcoCheck /> : st === "today" ? <IcoArrow /> : null}</div>
                 <div className="w-mid">
                   <div className="w-day">{weekdayFull(iso)} · {fmtDM(iso)}</div>

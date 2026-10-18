@@ -337,15 +337,18 @@ async def _open_session(session, project_id: int, on: date_cls) -> WorkoutSessio
     return (await session.execute(q)).scalar_one_or_none()
 
 
-async def next_workout(session, project_id: int, on: date_cls | None = None) -> dict | None:
-    """Что сегодня: следующая по кругу A → B → C, блок, поправка на перерыв,
-    веса и отдых по программе."""
+async def next_workout(session, project_id: int, on: date_cls | None = None,
+                       template_id: int | None = None) -> dict | None:
+    """Что сегодня: следующая по кругу A → B → C (или выбранная на главной «Тренировок»),
+    блок, поправка на перерыв, веса и отдых по программе."""
     on = on or today_local()
     await close_stale(session, project_id, on)
     cur = await _open_session(session, project_id, on)
+    if cur is not None and template_id is not None and cur.template_id != template_id:
+        cur = None  # выбрана другая тренировка — начатая сегодня не подменяется
     if cur is not None and cur.plan:
         return {**cur.plan, "session_id": cur.id}
-    tid = cur.template_id if cur is not None else None
+    tid = cur.template_id if cur is not None else template_id
     out = await _plan(session, project_id, on, tid, write=False)
     return out and {**out, "session_id": cur.id if cur is not None else None}
 
