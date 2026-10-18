@@ -4,7 +4,10 @@ import {
   type NDay, type NMeal, type NMealCreate, type NTarget, type NWeekDay,
   nAddMeal, nDeleteMeal, nGetDay, nGetWeek, nSetTarget, nSetStatus, nUpdateMeal,
 } from "../api";
+import { MainFood } from "../fitness/MainFood";
+import { Status } from "../fitness/ui";
 import { clientToday } from "../lib/clientDate";
+import { mainVariant } from "../lib/skin";
 import { MealSheet } from "./MealSheet";
 import { TargetSheet } from "./TargetSheet";
 
@@ -141,9 +144,22 @@ export function Nutrition({ goalId, goalName, onBack, onOpenDay, stamp }: {
         : <TargetSheet target={target} onSave={saveTarget} onClose={() => setSheet(null)} />
   );
 
+  const main = mainVariant();
   if (!ready || !day) {
+    if (main) return <Status title="Питание" sub={goalName} onBack={onBack} kind="load" />;
     return <div className="nut"><div className="nut-head"><button className="nut-gear" style={{ marginLeft: 0 }} onClick={onBack}><IcoBack /></button><div><div className="h-title">Питание</div><div className="h-sub">{goalName}</div></div></div>
       <div className="nut-body"><div className="skeleton" style={{ height: 140, borderRadius: 16 }} /></div></div>;
+  }
+
+  // ── Главная в облике AURA: обзор и неделя (день и приём — экраном питания с фото) ──
+  if (main && (view.s === "over" || view.s === "week")) {
+    return (
+      <MainFood variant={main} goalName={goalName} today={today} monday={monday} day={day} week={week} view={view.s}
+        onView={(s) => setView({ s })} onBack={onBack} onOpenDay={openDay} onTarget={() => setSheet({ s: "target" })}
+        loadDay={(iso) => nGetDay(goalId, iso)}>
+        {sheetEl}
+      </MainFood>
+    );
   }
 
   // ── Обзор ──

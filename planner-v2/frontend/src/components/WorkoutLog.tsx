@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./workout-log.css";
+import { MainWorkouts } from "../fitness/MainWorkouts";
+import { Status } from "../fitness/ui";
+import { mainVariant } from "../lib/skin";
 
 /* ── Типы (для мокапа локально; при сборке переедут в types.ts) ──────────── */
 export interface WExercise { id: number; name: string; muscle_group: string }
@@ -122,7 +125,9 @@ export function WorkoutLog({ goalId, goalName, onBack, api, onStart, stamp }: {
 
   const toggle = (k: string) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
 
+  const main = mainVariant();
   if (!ready) {
+    if (main) return <Status title="Тренировки" sub={goalName} onBack={onBack} kind="load" />;
     return <div className="wl"><Header title="Тренировки" sub={goalName} onBack={onBack} />
       <div className="wl-body"><div className="skeleton" style={{ height: 72, marginBottom: 10 }} /><div className="skeleton" style={{ height: 72 }} /></div></div>;
   }
@@ -141,6 +146,14 @@ export function WorkoutLog({ goalId, goalName, onBack, api, onStart, stamp }: {
   const nextName = templates.find((t) => !doneNames.has(t.name))?.name;
   const weekSessions = sessions.filter((s) => sameWeek(s.date, monNow));
   const groups = groupSessions(sessions);
+
+  if (main) {
+    return (
+      <MainWorkouts variant={main} goalName={goalName} templates={templates} sessions={sessions} groups={groups} monday={monNow}
+        range={weekRangeNow()} onBack={onBack} onStart={(t) => (onStart ? onStart(t) : setView({ m: "active", t }))}
+        onOpen={(s) => { const t = templates.find((x) => x.name === s.template_name); if (t) setView({ m: "active", t, existing: s }); }} />
+    );
+  }
 
   return (
     <div className="wl">
@@ -476,16 +489,16 @@ function weekdayLabel(iso: string): string { return WD_FULL[dayParse(iso).getDay
 function mondayOf(d: Date): Date { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
 function currentMonday(): Date { return mondayOf(new Date()); }
 function sameWeek(iso: string, monday: Date): boolean { return mondayOf(dayParse(iso)).getTime() === monday.getTime(); }
-function weekRangeNow(): string {
-  const mon = currentMonday(); const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+// «19–25 окт»; неделя на стыке месяцев — «28 сен – 4 окт».
+function weekRange(mon: Date): string {
+  const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
+  if (mon.getMonth() !== sun.getMonth()) return `${mon.getDate()} ${MON_SHORT[mon.getMonth()]} – ${sun.getDate()} ${MON_SHORT[sun.getMonth()]}`;
   return `${mon.getDate()}–${sun.getDate()} ${MON_SHORT[sun.getMonth()]}`;
 }
-function weekLabel(iso: string): string {
-  const mon = mondayOf(dayParse(iso)); const sun = new Date(mon); sun.setDate(sun.getDate() + 6);
-  return `Неделя ${mon.getDate()}–${sun.getDate()} ${MON_SHORT[sun.getMonth()]}`;
-}
+function weekRangeNow(): string { return weekRange(currentMonday()); }
+function weekLabel(iso: string): string { return `Неделя ${weekRange(mondayOf(dayParse(iso)))}`; }
 
-interface MonthGroup { key: string; label: string; weeks: { key: string; label: string; items: WSession[] }[] }
+export interface MonthGroup { key: string; label: string; weeks: { key: string; label: string; items: WSession[] }[] }
 function groupSessions(list: WSession[]): MonthGroup[] {
   const sorted = [...list].sort((a, b) => (a.date < b.date ? 1 : -1));
   const months: MonthGroup[] = [];

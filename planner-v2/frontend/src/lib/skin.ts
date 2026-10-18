@@ -40,3 +40,19 @@ export function applyDefaultSkin(): void {
   if (off) delete document.documentElement.dataset.skin;
   else document.documentElement.dataset.skin = "2";
 }
+
+/** Главные «Тренировок» и «Питания» в облике AURA (жалоба Александра 18.10: «нет главных страниц») — три варианта на
+ *  выбор номером: ?main=1|2|3 (помнит на вкладку), ?main=0 — прежний вид. Без выбора — прежний вид. */
+export type MainVariant = "1" | "2" | "3";
+const MAIN_KEY = "planner.main";
+
+export function mainVariant(): MainVariant | null {
+  if (currentSkin() == null) return null;
+  try {
+    const q = new URLSearchParams(location.search).get("main");
+    if (q === "0") sessionStorage.removeItem(MAIN_KEY);
+    else if (q === "1" || q === "2" || q === "3") sessionStorage.setItem(MAIN_KEY, q);
+    const s = sessionStorage.getItem(MAIN_KEY);
+    return s === "1" || s === "2" || s === "3" ? s : null;
+  } catch { return null; }
+}

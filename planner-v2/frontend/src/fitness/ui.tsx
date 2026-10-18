@@ -10,7 +10,7 @@ export { fmt };
 // кольцо из грамматики .ah-ring, стрелка тренда как у индекса жизни, линия хода, значки (SVG — emoji в хроме нет, DESIGN.md §7).
 // Свечение — только у 3D-предмета: у колец, линий и точек тени нет.
 
-type IconName = "back" | "more" | "camera" | "check" | "timer" | "plus" | "minus" | "chev" | "image" | "pen";
+export type IconName = "back" | "more" | "camera" | "check" | "timer" | "plus" | "minus" | "chev" | "image" | "pen" | "gear";
 
 const PATHS: Record<IconName, ReactNode> = {
   back: <path d="M15 5l-7 7 7 7" />,
@@ -23,6 +23,7 @@ const PATHS: Record<IconName, ReactNode> = {
   chev: <path d="M9 5l7 7-7 7" />,
   image: <><rect x="4" y="5" width="16" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.6" /><path d="M5 17l4.5-4 3.5 3 2.5-2 3.5 3" /></>,
   pen: <path d="M5 19l1-4L15.5 5.5a2.1 2.1 0 0 1 3 3L9 18z" />,
+  gear: <><circle cx="12" cy="12" r="2.8" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></>,
 };
 
 export function Icon({ n, size = 20 }: { n: IconName; size?: number }) {
@@ -44,7 +45,9 @@ export function Screen({ children, className = "" }: { children: ReactNode; clas
 
 /** Шапка: круглая стеклянная «‹», заголовок с подписью, круглая «⋯» справа — только когда за ней есть действие
  *  (иначе место пустое, заголовок остаётся по центру). */
-export function Head({ title, sub, onBack, onMore }: { title: string; sub?: string; onBack?: () => void; onMore?: () => void }) {
+export function Head({ title, sub, onBack, onMore, more = "more", moreLabel = "Ещё" }: {
+  title: string; sub?: string; onBack?: () => void; onMore?: () => void; more?: IconName; moreLabel?: string;
+}) {
   return (
     <header className="fx-head">
       <button className="fx-round" aria-label="Назад" onClick={onBack}><Icon n="back" /></button>
@@ -52,7 +55,7 @@ export function Head({ title, sub, onBack, onMore }: { title: string; sub?: stri
         <div className="fx-head-t">{title}</div>
         {sub && <div className="fx-head-s">{sub}</div>}
       </div>
-      {onMore ? <button className="fx-round" aria-label="Ещё" onClick={onMore}><Icon n="more" /></button> : <span aria-hidden="true" />}
+      {onMore ? <button className="fx-round" aria-label={moreLabel} onClick={onMore}><Icon n={more} /></button> : <span aria-hidden="true" />}
     </header>
   );
 }
