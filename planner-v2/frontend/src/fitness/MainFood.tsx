@@ -1,14 +1,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { NDay, NMeal, NWeekDay } from "../api";
 import type { MainVariant } from "../lib/skin";
+import { Camera, type Shot } from "./FoodDay";
 import { plural } from "./logic";
 import { Head, Icon, Obj, Ring, Screen, fmt, step } from "./ui";
 
 // Главная «Питания» в облике AURA (Александр 18.10: «где меню которое мы составили … А в трекере калорий тоже недельное
 // расписание»). Три вида на выбор номером — ?main=1|2|3 (стенд preview-main-mock):
-// 1 «Кольцо дня» — съеденное кольцом с БЖУ, белая «Записать еду», меню дня, неделя кольцами;
-// 2 «Бенто» — плитки «Сегодня» и белок/углеводы/жиры, меню дня, неделя столбиками, «Записать еду» в доке;
-// 3 «Лента дней» — дни недели лентой, выбранный день кольцом и его меню; неделя — плитками дней.
+// 1 «Кольцо дня» — съеденное кольцом с БЖУ, карточка «Сними тарелку», меню дня, неделя кольцами;
+// 2 «Бенто» — плитки «Сегодня» и белок/углеводы/жиры, «Сними тарелку», меню дня, неделя столбиками;
+// 3 «Лента дней» — дни недели лентой, выбранный день кольцом и его меню (сегодня — с «Сними тарелку»); неделя — плитками.
+// «Сними тарелку» — карточка экрана дня (выбор 18.10 «Сборка»), снимок уходит туда же и отправляется там.
 // Съедено — только отмеченные приёмы (как считает сервер); прошедший день без отметок — «нет данных», будущий — по плану.
 
 const WD = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
@@ -36,7 +38,7 @@ const mealsN = (n: number) => `${n} ${plural(n, "приём", "приёма", "�
 type Kind = "now" | "plan" | "done" | "miss";
 type Props = {
   variant: MainVariant; goalName: string; today: string; monday: string; day: NDay; week: NWeekDay[];
-  view: "over" | "week"; onView: (v: "over" | "week") => void; onBack: () => void; onOpenDay: (iso: string) => void;
+  view: "over" | "week"; onView: (v: "over" | "week") => void; onBack: () => void; onOpenDay: (iso: string, shot?: Shot) => void;
   onTarget: () => void; loadDay: (iso: string) => Promise<NDay>; children?: ReactNode;
 };
 
@@ -83,6 +85,11 @@ function NoTarget({ i, kcal }: { i: number; kcal: number }) {
       <p className="fx-wait">Нормы на день пока нет: её ставит тренер AURA вместе с планом питания.</p>
     </section>
   );
+}
+
+/** «Сними тарелку» с главной: снимок открывает сегодняшний день и отправляется там. */
+function Snap({ p, i }: { p: Props; i: number }) {
+  return <Camera i={i} busy={false} onShot={(file, at) => p.onOpenDay(p.today, { file, at })} />;
 }
 
 /** Меню дня строками: время, приём, БЖУ, ккал, отметка. Сегодня — следующий по плану обведён, дальше — бледнее. */
@@ -205,7 +212,7 @@ function V1({ p, w }: Part) {
           <div className="fx-dim num">{leftK ? `До нормы: ${fmt(leftP)} г белка · ≈ ${fmt(leftK)} ккал` : "Норма дня набрана"}</div>
         </section>
       ) : <NoTarget i={0} kcal={eaten.kcal} />}
-      <button className="fx-pill fx-full fx-e" style={step(1)} onClick={() => p.onOpenDay(p.today)}><Icon n="camera" /> Записать еду</button>
+      <Snap p={p} i={1} />
 
       <div className="fx-lbl">Меню на сегодня</div>
       <Menu meals={p.day.meals} when="now" from={2} onOpen={() => p.onOpenDay(p.today)} />
@@ -264,15 +271,13 @@ function V2({ p, w }: Part) {
         </div>
       )}
 
+      <Snap p={p} i={4} />
+
       <div className="fx-lbl">Меню на сегодня</div>
-      <Menu meals={p.day.meals} when="now" from={4} onOpen={() => p.onOpenDay(p.today)} />
+      <Menu meals={p.day.meals} when="now" from={5} onOpen={() => p.onOpenDay(p.today)} />
 
       <div className="fx-lbl">Неделя</div>
-      <WeekBars p={p} w={w} i={10} />
-
-      <div className="fx-dock">
-        <button className="fx-pill" onClick={() => p.onOpenDay(p.today)}><Icon n="camera" /> Записать еду</button>
-      </div>
+      <WeekBars p={p} w={w} i={11} />
     </>
   );
 }
@@ -308,12 +313,13 @@ function V3({ p, w }: Part) {
         })}
       </div>
       {d ? <Day3 key={"d" + sel} d={d} k={k} /> : <section className="aura-glass fx-card"><div className="fx-skel"><i /><i /><i /></div></section>}
+      {sel === p.today && <Snap p={p} i={2} />}
 
       <div className="fx-lbl">Меню · {word}</div>
-      {d && <Menu key={"m" + sel} meals={d.meals} when={k} from={2} onOpen={() => p.onOpenDay(sel)} />}
+      {d && <Menu key={"m" + sel} meals={d.meals} when={k} from={3} onOpen={() => p.onOpenDay(sel)} />}
 
-      <div className="fx-dock">
-        <button className="fx-pill" onClick={() => p.onOpenDay(sel)}>{sel === p.today ? <><Icon n="camera" /> Записать еду</> : "Открыть день"}</button>
+      <div className={"fx-dock" + (sel === p.today ? " one" : "")}>
+        {sel !== p.today && <button className="fx-pill" onClick={() => p.onOpenDay(sel)}>Открыть день</button>}
         <button className="fx-pill ghost" onClick={() => p.onView("week")}>Неделя</button>
       </div>
     </>

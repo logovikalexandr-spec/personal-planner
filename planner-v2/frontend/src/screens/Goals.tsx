@@ -12,7 +12,7 @@ import { GoalsHero } from "../components/AuraHeroes";
 import { currentSkin } from "../lib/skin";
 import { getGoal, httpApi, type Goal } from "../fitness/api";
 import { dm, fmt } from "../fitness/logic";
-import { FoodDay } from "../fitness/FoodDay";
+import { FoodDay, type Shot } from "../fitness/FoodDay";
 import { GoalChance } from "../fitness/GoalChance";
 import { WorkoutRun } from "../fitness/WorkoutRun";
 import "../fitness/fitness.css";
@@ -206,7 +206,7 @@ export function Goals() {
   const [goalOf, setGoalOf] = useState<Record<number, Goal | null>>({});
   // облик AURA: «Тренировки» и «Питание» — прежние главные (неделя, A/B/C, история; неделя питания),
   // из них — экраны тренера и дня (fit); «Цель» — сразу экран цели
-  const [fit, setFit] = useState<{ pid: number; screen: Fit; templateId?: number; on?: string } | null>(null);
+  const [fit, setFit] = useState<{ pid: number; screen: Fit; templateId?: number; on?: string; shot?: Shot } | null>(null);
   const [stamp, setStamp] = useState(0);
   const fitPid = fit?.pid;
   const fitApi = useMemo(() => (fitPid == null ? null : httpApi(fitPid)), [fitPid]);
@@ -377,7 +377,7 @@ export function Goals() {
             goalId={nutritionGoalId}
             goalName={nutritionGoalName}
             onBack={() => setNutritionGoalId(null)}
-            onOpenDay={skin ? (iso) => setFit({ pid: nutritionGoalId, screen: "food", on: iso }) : undefined}
+            onOpenDay={skin ? (iso, shot) => setFit({ pid: nutritionGoalId, screen: "food", on: iso, shot }) : undefined}
             stamp={stamp}
           />
         </div>
@@ -387,7 +387,7 @@ export function Goals() {
       {fit && fitApi && (
         <div className="fx-overlay" data-testid={`fit-overlay-${fit.screen}`}>
           {fit.screen === "workout" ? <WorkoutRun api={fitApi} onBack={closeFit} templateId={fit.templateId} />
-            : fit.screen === "food" ? <FoodDay api={fitApi} onBack={closeFit} on={fit.on} />
+            : fit.screen === "food" ? <FoodDay api={fitApi} onBack={closeFit} on={fit.on} shot={fit.shot} />
             : <GoalChance api={fitApi} onBack={closeFit} />}
         </div>
       )}

@@ -92,9 +92,13 @@ function DayRing({ day, i }: { day: Day; i: number }) {
   );
 }
 
+/** Снимок, сделанный на главной «Питания»: уходит сюда и отправляется, как с кнопки этого экрана. */
+export type Shot = { file: File; at: Date };
+
 /** Съёмка: рамка видоискателя, белая «Сфотографировать» (единственная белая на экране) и галерея. Камера телефона —
- *  время снимка «сейчас»; из галереи — время файла (по нему сервер ставит фото к приёму плана). */
-function Camera({ i, busy, onShot }: { i: number; busy: boolean; onShot: (f: File, at: Date) => void }) {
+ *  время снимка «сейчас»; из галереи — время файла (по нему сервер ставит фото к приёму плана). Та же карточка — на
+ *  главной «Питания» (Александр 19.10: «мы делали карточку большую разве нет?»). */
+export function Camera({ i, busy, onShot }: { i: number; busy: boolean; onShot: (f: File, at: Date) => void }) {
   const cam = useRef<HTMLInputElement>(null);
   const gal = useRef<HTMLInputElement>(null);
   const pick = (fromCam: boolean) => (ev: ChangeEvent<HTMLInputElement>) => {
@@ -277,7 +281,7 @@ function Seen({ c, auraAt, busy, act }: {
   );
 }
 
-function View({ api, day, onBack, reload }: { api: FitApi; day: Day; onBack: () => void; reload: () => Promise<void> }) {
+function View({ api, day, shot, onBack, reload }: { api: FitApi; day: Day; shot?: Shot; onBack: () => void; reload: () => Promise<void> }) {
   const { eaten, plan } = dayCards(day);
   const [open, setOpen] = useState<number | null>(() => eaten.find((c) => c.state === "seen")?.id ?? null);
   const [busy, setBusy] = useState(false);
@@ -308,6 +312,13 @@ function View({ api, day, onBack, reload }: { api: FitApi; day: Day; onBack: () 
     void run(async () => { id = (await api.photo(day.date, await shrink(f), at, planId)).id; },
       "Фото не ушло: нет связи. Сними ещё раз, когда связь вернётся.", () => setOpen(id));
   };
+  // снимок с главной — один раз (ref держит и двойной запуск эффекта в StrictMode)
+  const first = useRef(shot);
+  useEffect(() => {
+    const s = first.current;
+    first.current = undefined;
+    if (s) shoot(s.file, s.at);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const act = (c: Card) => ({
     grams: (items: { n: string; g: number }[]) => void run(() => api.grams(c.id, items, true), "Не записалось: нет связи. Попробуй ещё раз.", () => setOpen(null)),
     tie: (extra: boolean) => void run(() => api.tie(c.id, extra), "Не переключилось: нет связи. Попробуй ещё раз."),
@@ -346,7 +357,7 @@ function View({ api, day, onBack, reload }: { api: FitApi; day: Day; onBack: () 
 }
 
 /** Питание дня: кольцо, съёмка, лента фото и план. Пока фото ждёт AURA — спрашивает раз в 15 с и при возврате. */
-export function FoodDay({ api, onBack, on }: { api: FitApi; onBack: () => void; on?: string }) {
+export function FoodDay({ api, onBack, on, shot }: { api: FitApi; onBack: () => void; on?: string; shot?: Shot }) {
   const [day, setDay] = useState<Day | null>(null);
   const [net, setNet] = useState(false);
   const date = on ?? clientToday();
@@ -363,5 +374,5 @@ export function FoodDay({ api, onBack, on }: { api: FitApi; onBack: () => void; 
   }, [reload, waiting]);
   if (net) return <Status title="Питание" sub={dayTitle(date)} kind="net" text="День питания не загрузился. Проверь интернет и повтори." onRetry={load} onBack={onBack} />;
   if (!day) return <Status title="Питание" sub={dayTitle(date)} kind="load" onBack={onBack} />;
-  return <View api={api} day={day} onBack={onBack} reload={reload} />;
+  return <View api={api} day={day} shot={shot} onBack={onBack} reload={reload} />;
 }

@@ -4,6 +4,7 @@ import {
   type NDay, type NMeal, type NMealCreate, type NTarget, type NWeekDay,
   nAddMeal, nDeleteMeal, nGetDay, nGetWeek, nSetTarget, nSetStatus, nUpdateMeal,
 } from "../api";
+import type { Shot } from "../fitness/FoodDay";
 import { MainFood } from "../fitness/MainFood";
 import { Status } from "../fitness/ui";
 import { clientToday } from "../lib/clientDate";
@@ -98,9 +99,9 @@ function mealEmoji(name: string): string {
   return "🍽";
 }
 
-// onOpenDay — облик AURA: день открывается экраном питания с фото; stamp — перечитать после него
+// onOpenDay — облик AURA: день открывается экраном питания с фото (shot — снимок с главной); stamp — перечитать после него
 export function Nutrition({ goalId, goalName, onBack, onOpenDay, stamp }: {
-  goalId: number; goalName: string; onBack: () => void; onOpenDay?: (iso: string) => void; stamp?: number;
+  goalId: number; goalName: string; onBack: () => void; onOpenDay?: (iso: string, shot?: Shot) => void; stamp?: number;
 }) {
   const today = clientToday();
   const [view, setView] = useState<{ s: "over" } | { s: "day" } | { s: "week" } | { s: "meal"; i: number }>({ s: "over" });
@@ -118,7 +119,7 @@ export function Nutrition({ goalId, goalName, onBack, onOpenDay, stamp }: {
   }, [goalId, date, monday]);
 
   useEffect(() => { void load(); }, [load, stamp]);
-  const openDay = (iso: string) => { if (onOpenDay) onOpenDay(iso); else { setDate(iso); setView({ s: "day" }); } };
+  const openDay = (iso: string, shot?: Shot) => { if (onOpenDay) onOpenDay(iso, shot); else { setDate(iso); setView({ s: "day" }); } };
 
   const weekByDate = Object.fromEntries(week.map((d) => [d.date, d]));
   const target = day?.target ?? { kcal: 0, protein: 0, fat: 0, carb: 0 };

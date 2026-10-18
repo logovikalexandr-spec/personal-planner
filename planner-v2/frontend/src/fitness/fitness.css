@@ -603,6 +603,8 @@ html[data-skin] .fx-d3 .fx-ring-c > b.sm { font-size: 26px; }
 /* будущий день — план меню, не «сделано»: лаванда вместо ember */
 html[data-skin] .fx-d3.plan .fx-bar i { background: var(--aura-lav); opacity: 0.7; }
 html[data-skin] .fx-mf3 .fx-dock .fx-pill.ghost { flex: none; padding: 0 22px; }
+/* сегодня белая — «Сфотографировать» в карточке, в доке остаётся одна «Неделя» — по центру */
+html[data-skin] .fx-mf3 .fx-dock.one { justify-content: center; }
 html[data-skin] .fx-dt { position: relative; }
 html[data-skin] .fx-dt .ah2-lbl { padding-right: 44px; }
 html[data-skin] .fx-dt-v { font-size: 30px; }
