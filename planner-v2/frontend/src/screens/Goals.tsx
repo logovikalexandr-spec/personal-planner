@@ -10,6 +10,12 @@ import { Nutrition } from "../components/Nutrition";
 import "../components/workout-log.css";
 import { GoalsHero } from "../components/AuraHeroes";
 import { currentSkin } from "../lib/skin";
+import { getGoal, httpApi, type Goal } from "../fitness/api";
+import { dm, fmt } from "../fitness/logic";
+import { FoodDay } from "../fitness/FoodDay";
+import { GoalChance } from "../fitness/GoalChance";
+import { WorkoutRun } from "../fitness/WorkoutRun";
+import "../fitness/fitness.css";
 
 // ── T4 «Цели» (мокап база-проекта-v3/pages/T4-celi.html) ──
 // Список проектов-целей: A1 пульс · A2-A7 карточка (имя→деталь·кольцо%шанс·полоски
@@ -69,15 +75,36 @@ const IcoWarn = () => (
   </svg>
 );
 
-function ProjectCard({ p, stages, onOpenWorkout, onOpenNutrition }: { p: Project; stages: Stage[]; onOpenWorkout: () => void; onOpenNutrition: () => void }) {
+// «Тренер и питание» (18.10): у цели с вехой по весу и программой — % к вехе кодом (вес 40, тренировки 30,
+// питание 30; решение planner-goal-percent-from-actions) вместо шанса ИИ и три входа в экраны AURA. Без облика
+// AURA — прежние «Тренировки» и «Питание».
+type Fit = "workout" | "food" | "goal";
+
+const FIT: { k: Fit; word: string; ico: JSX.Element }[] = [
+  { k: "workout", word: "Тренировки", ico: <path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" /> },
+  { k: "food", word: "Питание", ico: <path d="M7 3v7a2 2 0 0 0 2 2v9M7 3v4M11 3v4a2 2 0 0 1-2 2M17 21V3c-2 .8-3 3-3 6v4h3" /> },
+  { k: "goal", word: "Цель", ico: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="0.8" /></> },
+];
+
+const IcoChev = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+);
+
+function ProjectCard({ p, stages, goal, onFit, onOpenWorkout, onOpenNutrition }: {
+  p: Project; stages: Stage[]; goal?: Goal | null; onFit?: (s: Fit) => void; onOpenWorkout: () => void; onOpenNutrition: () => void;
+}) {
   const c = p.color || "var(--accent)";
   const { pos, total } = stagePosition(stages);
   const target = fmtTargetShort(p.target_date);
   const veha = nextStage(stages);
   const note = latestNote(p);
-  const meta = [target ? `срок ИИ: до ${target}` : null, total > 0 ? `этап ${pos} / ${total}` : null]
-    .filter(Boolean)
-    .join(" · ");
+  const meta = [
+    goal ? `веха ${fmt(goal.milestone.kg)} кг к ${dm(goal.milestone.date, goal.date)}` : target ? `срок ИИ: до ${target}` : null,
+    goal?.forecast.date ? `прогноз ${dm(goal.forecast.date, goal.date)}` : null,
+    total > 0 ? `этап ${pos} / ${total}` : null,
+  ].filter(Boolean).join(" · ");
+  const cur = goal ? goal.pct : p.success_probability;
+  const prev = goal ? goal.prev : p.success_probability_prev;
 
   return (
     <div
@@ -90,11 +117,9 @@ function ProjectCard({ p, stages, onOpenWorkout, onOpenNutrition }: { p: Project
       <div className="t4-top">
         <div className="t4-name" data-testid={`goal-name-${p.id}`}>{p.name}</div>
         <div className="t4-ring" data-testid={`goal-ring-${p.id}`}>
-          <div className="v">{p.success_probability}%</div>
-          <div className="l">ШАНС</div>
+          <div className="v">{cur}%</div>
+          <div className="l">{goal ? "К ВЕХЕ" : "ШАНС"}</div>
           {(() => {
-            const prev = p.success_probability_prev;
-            const cur = p.success_probability;
             if (prev == null || cur == null || cur === prev) return null;
             const up = cur > prev;
             return (
@@ -133,23 +158,36 @@ function ProjectCard({ p, stages, onOpenWorkout, onOpenNutrition }: { p: Project
         </div>
       )}
 
-      <button
-        className="t4-workout"
-        data-testid={`goal-workout-${p.id}`}
-        onClick={(e) => { e.stopPropagation(); onOpenWorkout(); }}
-      >
-        <span>🏋 Тренировки</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
-      </button>
+      {onFit ? (goal && FIT.map((f) => (
+        <button key={f.k} className="t4-workout" data-testid={`goal-fit-${f.k}-${p.id}`}
+          onClick={(e) => { e.stopPropagation(); onFit(f.k); }}>
+          <span className="t4-fit">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{f.ico}</svg>
+            {f.word}
+          </span>
+          <IcoChev />
+        </button>
+      ))) : (
+        <>
+          <button
+            className="t4-workout"
+            data-testid={`goal-workout-${p.id}`}
+            onClick={(e) => { e.stopPropagation(); onOpenWorkout(); }}
+          >
+            <span>🏋 Тренировки</span>
+            <IcoChev />
+          </button>
 
-      <button
-        className="t4-workout"
-        data-testid={`goal-nutrition-${p.id}`}
-        onClick={(e) => { e.stopPropagation(); onOpenNutrition(); }}
-      >
-        <span>🍽 Питание</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6" /></svg>
-      </button>
+          <button
+            className="t4-workout"
+            data-testid={`goal-nutrition-${p.id}`}
+            onClick={(e) => { e.stopPropagation(); onOpenNutrition(); }}
+          >
+            <span>🍽 Питание</span>
+            <IcoChev />
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -165,6 +203,10 @@ export function Goals() {
   const workoutGoalName = projects.find((p) => p.id === workoutGoalId)?.name ?? "Цель";
   const [nutritionGoalId, setNutritionGoalId] = useState<number | null>(null);
   const nutritionGoalName = projects.find((p) => p.id === nutritionGoalId)?.name ?? "Цель";
+  const [goalOf, setGoalOf] = useState<Record<number, Goal | null>>({});
+  const [fit, setFit] = useState<{ pid: number; screen: Fit } | null>(null);
+  const fitPid = fit?.pid;
+  const fitApi = useMemo(() => (fitPid == null ? null : httpApi(fitPid)), [fitPid]);
 
   // Оверлей трени: CSS height:100dvh (полный экран). Действие «Завершить» — обычный элемент
   // в конце скролла .wl-body (НЕ прижато к низу вьюпорта), поэтому отслеживать клаву/ужимать
@@ -175,18 +217,24 @@ export function Goals() {
   // трень = полноэкранный оверлей, таб-бар (fixed bottom, в App вне оверлея) иначе просвечивал бы
   // снизу. Класс на body.
   useEffect(() => {
-    document.body.classList.toggle("wl-active", workoutGoalId != null || nutritionGoalId != null);
+    document.body.classList.toggle("wl-active", workoutGoalId != null || nutritionGoalId != null || fit != null);
     return () => document.body.classList.remove("wl-active");
-  }, [workoutGoalId, nutritionGoalId]);
+  }, [workoutGoalId, nutritionGoalId, fit]);
 
-  const load = useCallback(async () => {
-    setState("loading");
+  // quiet — после экранов AURA: % цели и подходы могли измениться, скелет не нужен
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setState("loading");
     try {
       const ps = await getProjects();
       const goals = ps.filter((p) => p.success_probability != null && !p.is_inbox);
-      const stagesArr = await Promise.all(goals.map((g) => getStages(g.id)));
+      const [stagesArr, goalArr] = await Promise.all([
+        Promise.all(goals.map((g) => getStages(g.id))),
+        Promise.all(goals.map((g) => getGoal(g.id))),
+      ]);
       const map: Record<number, Stage[]> = {};
       goals.forEach((g, i) => (map[g.id] = stagesArr[i]));
+      const gm: Record<number, Goal | null> = {};
+      goals.forEach((g, i) => (gm[g.id] = goalArr[i]));
 
       const goalIds = new Set(goals.map((g) => g.id));
       const wd = weekDays(new Date());
@@ -199,11 +247,12 @@ export function Goals() {
 
       setProjects(goals);
       setStagesByProject(map);
+      setGoalOf(gm);
       setTodayN(tN);
       setWeek({ done: wt.filter((t) => t.status === "done").length, total: wt.length });
       setState("ready");
     } catch {
-      setState("error");
+      if (!quiet) setState("error");
     }
   }, []);
 
@@ -211,6 +260,7 @@ export function Goals() {
     void load();
   }, [load]);
   useRefreshSignal(load); // pull-to-refresh
+  const closeFit = useCallback(() => { setFit(null); void load(true); }, [load]);
 
   const skin = currentSkin();
   const pulse = useMemo(() => {
@@ -293,7 +343,9 @@ export function Goals() {
         <>
           <div className="seclbl">Активные</div>
           {projects.map((p) => (
-            <ProjectCard key={p.id} p={p} stages={stagesByProject[p.id] ?? []} onOpenWorkout={() => setWorkoutGoalId(p.id)} onOpenNutrition={() => setNutritionGoalId(p.id)} />
+            <ProjectCard key={p.id} p={p} stages={stagesByProject[p.id] ?? []} goal={skin ? goalOf[p.id] : null}
+              onFit={skin ? (screen) => setFit({ pid: p.id, screen }) : undefined}
+              onOpenWorkout={() => setWorkoutGoalId(p.id)} onOpenNutrition={() => setNutritionGoalId(p.id)} />
           ))}
         </>
       )}
@@ -310,6 +362,14 @@ export function Goals() {
             api={workoutApi}
             onBack={() => setWorkoutGoalId(null)}
           />
+        </div>
+      )}
+
+      {fit && fitApi && (
+        <div className="fx-overlay" data-testid={`fit-overlay-${fit.screen}`}>
+          {fit.screen === "workout" ? <WorkoutRun api={fitApi} onBack={closeFit} />
+            : fit.screen === "food" ? <FoodDay api={fitApi} onBack={closeFit} />
+            : <GoalChance api={fitApi} onBack={closeFit} />}
         </div>
       )}
 

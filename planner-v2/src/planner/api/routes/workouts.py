@@ -58,7 +58,8 @@ async def list_templates(project_id: int, _: Owner, db: Db):
 
 @router.get("/projects/{project_id}/workouts", response_model=list[WorkoutSessionOut])
 async def list_workouts(project_id: int, _: Owner, db: Db):
-    return await svc.list_sessions(db, project_id)
+    # как у одной сессии: «Сегодня тренировка уже была» берёт итог из списка (письмо, Mac на связи)
+    return [_out(ws) for ws in await svc.list_sessions(db, project_id)]
 
 
 @router.get("/projects/{project_id}/workouts/next")

@@ -1,7 +1,10 @@
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import { sense, useObj3d } from "../lib/aura3d";
 import { useAuraEnter } from "../components/TodayHero";
-import type { Dir } from "./mock";
+import type { Dir } from "./api";
+import { fmt } from "./logic";
+
+export { fmt };
 
 // Общие детали экранов «Тренер и питание» в облике AURA «Бенто»: экран-оверлей с шапкой из круглых стеклянных кнопок,
 // кольцо из грамматики .ah-ring, стрелка тренда как у индекса жизни, линия хода, значки (SVG — emoji в хроме нет, DESIGN.md §7).
@@ -39,17 +42,57 @@ export function Screen({ children, className = "" }: { children: ReactNode; clas
   return <div ref={ref} className={`screen fx ${className}`}>{children}</div>;
 }
 
-/** Шапка: круглая стеклянная «‹», заголовок с подписью, круглая «⋯» справа. */
-export function Head({ title, sub }: { title: string; sub?: string }) {
+/** Шапка: круглая стеклянная «‹», заголовок с подписью, круглая «⋯» справа — только когда за ней есть действие
+ *  (иначе место пустое, заголовок остаётся по центру). */
+export function Head({ title, sub, onBack, onMore }: { title: string; sub?: string; onBack?: () => void; onMore?: () => void }) {
   return (
     <header className="fx-head">
-      <button className="fx-round" aria-label="Назад"><Icon n="back" /></button>
+      <button className="fx-round" aria-label="Назад" onClick={onBack}><Icon n="back" /></button>
       <div className="fx-head-c">
         <div className="fx-head-t">{title}</div>
         {sub && <div className="fx-head-s">{sub}</div>}
       </div>
-      <button className="fx-round" aria-label="Ещё"><Icon n="more" /></button>
+      {onMore ? <button className="fx-round" aria-label="Ещё" onClick={onMore}><Icon n="more" /></button> : <span aria-hidden="true" />}
     </header>
+  );
+}
+
+/** Экран, пока данных нет: загрузка — пустые плитки без спиннера; нет сети, пусто — словом и «Повторить». */
+export function Status({ title, sub, onBack, kind, head, text, onRetry }: {
+  title: string; sub?: string; onBack?: () => void; kind: "load" | "net" | "empty";
+  head?: string; text?: string; onRetry?: () => void;
+}) {
+  return (
+    <Screen>
+      <Head title={title} sub={sub} onBack={onBack} />
+      {kind === "load" ? (
+        <div aria-busy="true" aria-label="Загрузка">
+          {[0, 1, 2].map((i) => (
+            <section key={i} className="aura-glass fx-card fx-e" style={step(i)}><div className="fx-skel"><i /><i /><i /></div></section>
+          ))}
+        </div>
+      ) : (
+        <section className="aura-glass fx-card fx-status fx-e" style={step(0)} role={kind === "net" ? "alert" : undefined}>
+          <div className="fx-next-t">{head ?? (kind === "net" ? "Нет связи с сервером" : "Пока пусто")}</div>
+          {text && <p className="fx-wait">{text}</p>}
+          {onRetry && <button className="fx-pill ghost" onClick={onRetry}>Повторить</button>}
+        </section>
+      )}
+    </Screen>
+  );
+}
+
+/** Число шагом: «−» и «+» по краям, значение с единицей; ниже min не уходит. */
+export function Stepper({ value, unit, step: d, min = 0, onChange, label }: {
+  value: number; unit: string; step: number; min?: number; onChange: (v: number) => void; label: string;
+}) {
+  const set = (v: number) => onChange(Math.max(min, Math.round(v * 100) / 100));
+  return (
+    <div className="fx-step" aria-label={label}>
+      <button className="fx-round sm" aria-label={`${label} меньше`} onClick={() => set(value - d)} disabled={value - d < min}><Icon n="minus" size={18} /></button>
+      <div className="fx-step-v"><b className="num">{fmt(value)}</b><span>{unit}</span></div>
+      <button className="fx-round sm" aria-label={`${label} больше`} onClick={() => set(value + d)}><Icon n="plus" size={18} /></button>
+    </div>
   );
 }
 
@@ -129,8 +172,6 @@ export function Obj({ m, className = "" }: { m: Parameters<typeof sense>[0] | "a
   const attrs = m === "aura" ? { "data-obj3d": "rings", "data-hue": "violet" } : sense(m);
   return <span className={`fx-obj ${className}`} {...attrs} aria-hidden="true" />;
 }
-
-export const fmt = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
 
 /** Цвет статуса по формуле колец «Жизни» (projectHealth): ≥ 70 / 40–69 / < 40. */
 export const statusColor = (v: number) => (v >= 70 ? "var(--success)" : v >= 40 ? "var(--warning)" : "var(--danger)");

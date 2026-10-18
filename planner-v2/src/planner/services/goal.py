@@ -90,7 +90,7 @@ def weight_part(weights: dict[date, float], start: Mark, ms: Mark, d: date) -> d
     avg, n = avg_on(weights, d)
     if avg is None:
         return {"value": None,
-                "why": f"не взвешивался {AVG_DAYS} дней — часть вернётся после взвешивания"}
+                "why": f"не взвешивался {AVG_DAYS} дней: часть вернётся после взвешивания"}
     plan = plan_on(start, ms, d)
     behind = max(0.0, _sign(start, ms) * (plan - avg))
     due = max(abs(plan - start.kg), MIN_DUE_KG)
@@ -117,7 +117,7 @@ def food_part(days: dict[date, tuple[bool, bool]], has_target: bool, start: Mark
     span = [lo + timedelta(days=i) for i in range(max(0, (d - lo).days + 1))]
     counted = [x for x in span if x < d or days.get(x, (False, False))[0]]
     if not counted:
-        return {"value": 100.0, "why": "пока считать нечего — день идёт"}
+        return {"value": 100.0, "why": "пока считать нечего: день идёт"}
     ok = sum(1 for x in counted if days.get(x, (False, False))[0])
     short = sum(1 for x in counted if days.get(x, (False, False))[1])
     why = f"{ok} {plural(ok, _DAYS)} в норме из {len(counted)}"
@@ -143,7 +143,7 @@ def forecast(weights: dict[date, float], start: Mark, ms: Mark, d: date) -> dict
     a, _ = avg_on(weights, d)
     sign = _sign(start, ms)
     if a is None:
-        return {"date": None, "late_days": None, "text": "нет взвешиваний за 7 дней — прогноза нет"}
+        return {"date": None, "late_days": None, "text": "нет взвешиваний за 7 дней, прогноза нет"}
     if sign * (ms.kg - a) <= 0:
         return {"date": d, "late_days": 0, "text": "веха взята"}
     base = d - timedelta(days=PACE_DAYS)
@@ -152,15 +152,15 @@ def forecast(weights: dict[date, float], start: Mark, ms: Mark, d: date) -> dict
         b, base = start.kg, start.on
     span = (d - base).days
     if span < AVG_DAYS:
-        return {"date": None, "late_days": None, "text": "прогноз — после недели взвешиваний"}
+        return {"date": None, "late_days": None, "text": "прогноз после недели взвешиваний"}
     pace = (a - b) / span
     if sign * pace <= 0:
         word = "не растёт" if sign > 0 else "не снижается"
-        text = f"вес {word} — при таком ходе веху не взять"
+        text = f"вес {word}: при таком ходе веху не взять"
         return {"date": None, "late_days": None, "text": text}
     need = (ms.kg - a) / pace
     if need > MAX_DAYS:
-        return {"date": None, "late_days": None, "text": "при таком ходе — дольше двух лет"}
+        return {"date": None, "late_days": None, "text": "при таком ходе дольше двух лет"}
     eta = d + timedelta(days=round(need))
     late = (eta - ms.on).days
     if abs(late) <= ON_TIME_DAYS:

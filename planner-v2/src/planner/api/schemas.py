@@ -619,6 +619,8 @@ class MealOut(BaseModel):
     slot: str = ""
     dish: str = ""
     closed: bool = False  # плановое место, вместо которого снимок
+    # когда снимок пришёл: экран различает «AURA разбирает» и «не разобрала»
+    created_at: datetime | None = None
     model_config = {"from_attributes": True}
 
 

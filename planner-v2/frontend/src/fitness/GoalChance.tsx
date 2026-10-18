@@ -1,118 +1,99 @@
-import { GOAL } from "./mock";
-import { Delta, Head, Obj, PartsRing, Ring, Screen, Spark, fmt, statusColor, step } from "./ui";
+import { useCallback, useEffect, useState } from "react";
+import type { FitApi, Goal } from "./api";
+import { chartRange, dm, fmt, plural } from "./logic";
+import { Delta, Head, Screen, Spark, Status, statusColor, step } from "./ui";
 
-// Цель с % (решение Александра 18.10): процент к вехе считает код из действий: вес 40, тренировки 30, питание 30;
-// стрелка ▲▼ к прошлой записи, как у индекса жизни. 1 «Кольцо из трёх частей» — дуга части = её доля, налив = значение;
-// 2 «График веса к вехе» — факт, план и темп по неделям; 3 «Путь к вехе» — старт, сейчас, веха, дальше на одной линии.
+// Цель с % — «График веса к вехе», выбор Александра 18.10 (вариант 2; 1 и 3 — в git 442c6c8; решение
+// planner-goal-weight-chart: «2»). Процент к вехе считает код из действий (planner-goal-percent-from-actions): вес 40,
+// тренировки 30, питание 30; ▲▼ — к прошлой записи, как у индекса жизни; ниже — вес по неделям: факт, план и темп.
 
-const G = GOAL;
-const sum = G.parts.reduce((t, p) => t + Number(p.pts.replace(",", ".")), 0);
-const formula = `${G.parts.map((p) => p.pts).join(" + ")} = ${fmt(sum)} ≈ ${G.pct} %`;
+const t = (s: string) => Date.parse(`${s.slice(0, 10)}T12:00:00`);
 
-function PartRow({ p, i }: { p: (typeof G.parts)[number]; i: number }) {
-  return (
-    <div className="fx-part fx-e" style={step(1 + i)}>
-      <PartsRing parts={G.parts} size={26} only={i} />
-      <div className="fx-chg-t">
-        <div className="fx-row-n">{p.word} <span className="fx-faint">· доля {p.share} %</span></div>
-        <div className="fx-faint">{p.why}</div>
-      </div>
-      <div className="fx-part-v">
-        <b className="num">{p.value}</b><Delta now={p.value} prev={p.prev} />
-        <div className="fx-faint num">{p.pts} из {p.share}</div>
-      </div>
-    </div>
-  );
+/** Факт — средний за 7 дней, «сейчас» — на сегодня; темп к вехе — по прогнозу кода (вес не растёт — ровно,
+ *  прогноза нет — темпа нет). */
+function series(g: Goal) {
+  const fact = g.weeks.map((d, i) => ({ d, v: g.fact[i] })).filter((p): p is { d: string; v: number } => p.v != null && t(p.d) <= t(g.date));
+  if (g.now.kg != null && !fact.some((p) => p.d === g.date)) fact.push({ d: g.date, v: g.now.kg });
+  const now = fact[fact.length - 1];
+  const end = g.milestone.date;
+  let pace: number | null = null;
+  if (now && g.forecast.date) {
+    const slope = (g.milestone.kg - now.v) / Math.max(1, t(g.forecast.date) - t(now.d));
+    pace = Math.round((now.v + slope * (t(end) - t(now.d))) * 10) / 10;
+  } else if (now && /не взять/.test(g.forecast.text)) {
+    pace = now.v;
+  }
+  return { fact, now, end, pace };
 }
 
-function Milestone({ i }: { i: number }) {
-  return (
-    <section className="fx-in fx-rec fx-e" style={step(i)}>
-      <Obj m="goal" className="fx-obj-r" />
-      <div className="fx-lbl0">Веха</div>
-      <div className="fx-next-t num">{G.milestone.kg} кг к {G.milestone.date}</div>
-      <div className="fx-faint num">осталось {G.milestone.left} кг за {G.milestone.days} дней · сейчас {G.now.kg} при плане {G.now.plan}</div>
-    </section>
-  );
-}
-
-/* ── 1 · Кольцо из трёх частей: процент в центре, части по кругу и списком ── */
-function V1() {
-  return (
-    <Screen>
-      <Head title="Цель" sub={G.name} />
-      <section className="aura-glass fx-card fx-goal1 fx-e" style={step(0)}>
-        <PartsRing parts={G.parts} size={232}>
-          <div className="fx-ring-c">
-            <span className="fx-faint">к вехе {G.milestone.kg} кг</span>
-            <b className="fx-big num">{G.pct}<small>%</small></b>
-            <Delta now={G.pct} prev={G.prev} />
-          </div>
-        </PartsRing>
-        <div className="fx-parts-l">{G.parts.map((p, i) => <PartRow key={p.id} p={p} i={i} />)}</div>
-        <div className="fx-faint fx-formula num">{formula}: баллы частей по их долям</div>
-      </section>
-      <Milestone i={4} />
-    </Screen>
-  );
-}
-
-/* ── 2 · График веса к вехе: процент и ход за 7 записей, ниже вес по неделям против плана ── */
-function Chart() {
+/** Вес по неделям: точки по датам (старт, понедельники, веха); факт, план и темп — series. */
+function Chart({ g }: { g: Goal }) {
   const W = 326, H = 188, L = 8, R = 52, T = 18, B = 26;
-  const lo = 78.5, hi = 84.5;
-  const x = (i: number) => L + (i / (G.weeks.length - 1)) * (W - L - R);
+  const d0 = t(g.weeks[0]), d1 = t(g.weeks[g.weeks.length - 1]);
+  const x = (s: string) => L + ((t(s) - d0) / Math.max(1, d1 - d0)) * (W - L - R);
+  const { fact, now, end, pace } = series(g);
+  const { lo, hi, grid } = chartRange([...g.plan, ...fact.map((p) => p.v), g.milestone.kg, ...(pace != null ? [pace] : [])]);
   const y = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  const path = (vals: number[], from = 0) => vals.map((v, i) => `${i ? "L" : "M"}${x(i + from).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const n = G.fact.length - 1;
-  const rate = (G.fact[n] - G.fact[0]) / n;
-  const end = G.weeks.length - 1;
-  const fc = G.fact[n] + rate * (end - n);
+  const line = (pts: { d: string; v: number }[]) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.d).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
+  const late = (g.forecast.late_days ?? 0) > 3 || (pace != null && !g.forecast.date);
+  // подписи концов — в правом поле: значение на уровне точки, слово под ним; близко к вехе — темп ниже
+  const yPace = pace != null ? Math.max(y(pace), Math.abs(y(pace) - y(g.milestone.kg)) < 28 ? y(g.milestone.kg) + 30 : 0) : 0;
+  // дата «сейчас» на оси — только когда не налезает на края (подпись дд.мм ~30 px)
+  const apart = (a: string, b: string) => Math.abs(x(a) - x(b)) >= 48;
+  const axis = [g.weeks[0], ...(now && apart(now.d, g.weeks[0]) && apart(now.d, end) ? [now.d] : []), end];
   return (
     <svg className="fx-chart" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img"
-      aria-label={`Вес по неделям: сейчас ${G.now.kg} при плане ${G.now.plan}, веха ${G.milestone.kg} к ${G.milestone.date}`}>
-      {[80, 82, 84].map((v) => <line key={v} x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" />)}
-      {[80, 82, 84].map((v) => <text key={v} x={L} y={y(v) - 5} className="ax">{v}</text>)}
-      <path d={path(G.plan)} className="plan" />
-      <path d={`M${x(n)},${y(G.fact[n])} L${x(end)},${y(fc)}`} className="pace" />
-      <path d={path(G.fact)} className="fact" />
-      {G.fact.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r={i === n ? 4.5 : 2.5} className={i === n ? "now" : "pt"} />)}
-      <circle cx={x(end)} cy={y(G.milestone.kg)} r="4" className="goal" />
-      {/* подписи концов — в правом поле, вне линий: значение на уровне точки, слово под ним */}
-      <text x={x(end) + 10} y={y(G.milestone.kg) + 4} className="lb">{G.milestone.kg}<tspan className="w" x={x(end) + 10} dy="14">веха</tspan></text>
-      <text x={x(end) + 10} y={y(fc) + 4} className="lb warn">{fmt(Math.round(fc * 10) / 10)}<tspan className="w" x={x(end) + 10} dy="14">темп</tspan></text>
-      <text x={x(n) + 8} y={y(G.fact[n]) + 18} className="lb">{G.now.kg} сейчас</text>
-      {[0, n, end].map((i) => <text key={i} x={x(i)} y={H - 6} className={`ax${i === 0 ? "" : i === end ? " end" : " mid"}`}>{G.weeks[i]}</text>)}
+      aria-label={`Вес по неделям: ${now ? `сейчас ${fmt(now.v)}` : "взвешиваний нет"} при плане ${fmt(g.now.plan)}, веха ${fmt(g.milestone.kg)} к ${dm(end)}`}>
+      {grid.map((v) => <line key={v} x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" />)}
+      {grid.map((v) => <text key={`t${v}`} x={L} y={y(v) - 5} className="ax">{v}</text>)}
+      <path d={line(g.weeks.map((d, i) => ({ d, v: g.plan[i] })))} className="plan" />
+      {now && pace != null && <path d={`M${x(now.d)},${y(now.v)} L${x(end)},${y(pace)}`} className="pace" />}
+      {fact.length > 1 && <path d={line(fact)} className="fact" />}
+      {fact.map((p) => <circle key={p.d} cx={x(p.d)} cy={y(p.v)} r={p === now ? 4.5 : 2.5} className={p === now ? "now" : "pt"} />)}
+      <circle cx={x(end)} cy={y(g.milestone.kg)} r="4" className="goal" />
+      <text x={x(end) + 10} y={y(g.milestone.kg) + 4} className="lb">{fmt(g.milestone.kg)}<tspan className="w" x={x(end) + 10} dy="14">веха</tspan></text>
+      {pace != null && <text x={x(end) + 10} y={yPace + 4} className={`lb${late ? " warn" : ""}`}>{fmt(pace)}<tspan className="w" x={x(end) + 10} dy="14">темп</tspan></text>}
+      {now && <text x={Math.min(x(now.d) + 8, W - R - 70)} y={y(now.v) + 18} className="lb">{fmt(now.v)} сейчас</text>}
+      {axis.map((d, i) => <text key={d} x={x(d)} y={H - 6} className={`ax${i === 0 ? "" : i === axis.length - 1 ? " end" : " mid"}`}>{dm(d)}</text>)}
     </svg>
   );
 }
 
-function V2() {
+function View({ g, onBack }: { g: Goal; onBack: () => void }) {
+  const formula = `${g.parts.map((p) => fmt(p.pts)).join(" + ")} = ${fmt(Math.round(g.parts.reduce((s, p) => s + p.pts, 0) * 10) / 10)} ≈ ${g.pct} %`;
+  const f = g.forecast;
+  const late = (f.late_days ?? 0) > 3 || (!f.date && !/^прогноз после/.test(f.text));
+  const warn = f.date
+    ? `По нынешнему темпу ${fmt(g.milestone.kg)} кг к ${dm(f.date, g.date)}: ${f.text}`
+    : f.text.charAt(0).toUpperCase() + f.text.slice(1);
   return (
     <Screen>
-      <Head title="Цель" sub={G.name} />
+      <Head title="Цель" sub={g.name} onBack={onBack} />
       <section className="aura-glass fx-card fx-goal2 fx-e" style={step(0)}>
         <div>
-          <div className="fx-lbl0">к вехе {G.milestone.kg} кг · {G.milestone.date}</div>
-          <div className="fx-big num">{G.pct}<small>%</small></div>
-          <div className="fx-goal2-d"><Delta now={G.pct} prev={G.prev} /><span className="fx-faint">к прошлой записи</span></div>
+          <div className="fx-lbl0">к вехе {fmt(g.milestone.kg)} кг · {dm(g.milestone.date, g.date)}</div>
+          <div className="fx-big num">{g.pct}<small>%</small></div>
+          <div className="fx-goal2-d"><Delta now={g.pct} prev={g.prev} /><span className="fx-faint">к прошлой записи</span></div>
         </div>
-        <div className="fx-goal2-s"><Spark values={G.spark} w={104} h={40} /><span className="fx-faint">7 записей</span></div>
+        {g.spark.length > 1 && <div className="fx-goal2-s"><Spark values={g.spark} w={104} h={40} /><span className="fx-faint">{g.spark.length} {plural(g.spark.length, "запись", "записи", "записей")}</span></div>}
       </section>
 
       <section className="aura-glass fx-card fx-e" style={step(1)}>
-        <div className="fx-meter-row"><span className="fx-row-n">Вес по неделям</span><span className="fx-legend"><i className="fact" />факт<i className="plan" />план<i className="pace" />темп</span></div>
-        <Chart />
-        <div className="fx-warnline">По нынешнему темпу {G.milestone.kg} кг к {G.forecast.date}: {G.forecast.late}</div>
+        <div className="fx-meter-row"><span className="fx-row-n">Вес по неделям</span><span className="fx-legend"><i className="fact" />факт<i className="plan" />план{series(g).pace != null && <><i className="pace" />темп</>}</span></div>
+        <Chart g={g} />
+        <div className={`fx-warnline${late ? "" : " ok"}`}>{warn}</div>
       </section>
 
-      <div className="fx-lbl fx-e" style={step(2)}>Из чего {G.pct} %</div>
+      <div className="fx-lbl fx-e" style={step(2)}>Из чего {g.pct} %</div>
       <section className="aura-glass fx-card fx-bullets">
-        {G.parts.map((p, i) => (
+        {g.parts.map((p, i) => (
           <div key={p.id} className="fx-bul fx-e" style={step(3 + i)}>
-            <div className="fx-meter-row"><span>{p.word} <span className="fx-faint">· {p.share} %</span></span><span className="num"><b>{p.value}</b> <Delta now={p.value} prev={p.prev} /></span></div>
-            <div className="fx-bar"><i style={{ width: `${p.value}%`, background: statusColor(p.value) }} /></div>
-            <div className="fx-faint">{p.why}</div>
+            <div className="fx-meter-row">
+              <span>{p.word} <span className="fx-faint">· {p.share} %</span></span>
+              <span className="num"><b>{fmt(p.value ?? 0)}</b> {p.value != null && <Delta now={p.value} prev={p.prev} />}</span>
+            </div>
+            <div className="fx-bar"><i style={{ width: `${p.value ?? 0}%`, background: statusColor(p.value ?? 0) }} /></div>
+            <div className={`fx-faint${p.value == null ? " fx-warn" : ""}`}>{p.why}</div>
           </div>
         ))}
         <div className="fx-faint fx-formula num">{formula}</div>
@@ -121,53 +102,21 @@ function V2() {
   );
 }
 
-/* ── 3 · Путь к вехе: линия старт → сейчас → веха → дальше; части плитками ── */
-function V3() {
-  const s = 78.8, e = 88.5;
-  const at = (v: number) => `${((v - s) / (e - s)) * 100}%`;
-  const stops = [
-    { v: 78.8, kg: G.start.kg, d: G.start.date, w: "старт" },
-    { v: 80.3, kg: G.now.kg, d: G.now.date, w: "сейчас" },
-    { v: 84, kg: String(G.milestone.kg), d: G.milestone.date, w: "веха" },
-    { v: 88.5, kg: G.next.kg, d: G.next.date, w: "дальше" },
-  ];
-  return (
-    <Screen>
-      <Head title="Цель" sub={G.name} />
-      <section className="aura-glass fx-card fx-goal3 fx-e" style={step(0)}>
-        <Obj m="goal" className="fx-obj-r lg" />
-        <div className="fx-lbl0">к вехе {G.milestone.kg} кг · {G.milestone.date}</div>
-        <div className="fx-goal2-d"><b className="fx-big num">{G.pct}<small>%</small></b><Delta now={G.pct} prev={G.prev} /></div>
-        <div className="fx-path" aria-label={`Старт ${G.start.kg}, сейчас ${G.now.kg}, веха ${G.milestone.kg}, дальше ${G.next.kg}`}>
-          <div className="fx-path-l"><i style={{ width: at(80.3) }} /><b className="plan" style={{ left: at(80.8) }} /></div>
-          {stops.map((p) => (
-            <div key={p.w} className={`fx-path-s ${p.w === "сейчас" ? "now" : p.w === "веха" ? "goal" : ""}`} style={{ left: at(p.v) }}>
-              <i /><b className="num">{p.kg}</b><span className="num">{p.w} · {p.d}</span>
-            </div>
-          ))}
-        </div>
-        <div className="fx-faint num">план на сегодня {G.now.plan} · осталось {G.milestone.left} кг за {G.milestone.days} дней</div>
-      </section>
-
-      <div className="ah2-bento fx-bento">
-        {G.parts.map((p, i) => (
-          <div key={p.id} className="aura-glass ah2-tile fx-e" style={step(1 + i)}>
-            <div className="ah2-lbl">{p.word} · {p.share} %</div>
-            <div className="ah2-day-row"><div className="ah2-frac num">{p.value}</div><Ring pct={p.value} size={44} hole={76} color={statusColor(p.value)} /></div>
-            <div className="ah2-sub"><Delta now={p.value} prev={p.prev} /> {p.pts} из {p.share} баллов</div>
-          </div>
-        ))}
-        <div className="aura-glass ah2-tile fx-e" style={step(4)}>
-          <div className="ah2-lbl">Темп</div>
-          <div className="ah2-frac num fx-warn">{G.forecast.date}</div>
-          <div className="ah2-sub">{G.milestone.kg} кг по нынешнему темпу, {G.forecast.late}</div>
-        </div>
-      </div>
-      <div className="fx-faint fx-formula num fx-e" style={step(5)}>{formula}: баллы частей по их долям</div>
-    </Screen>
-  );
-}
-
-export function GoalChance({ v }: { v: 1 | 2 | 3 }) {
-  return v === 2 ? <V2 /> : v === 3 ? <V3 /> : <V1 />;
+/** «Цель» цели: % кода, график веса, из чего процент. Нет вехи по весу — честно, что нужно. */
+export function GoalChance({ api, onBack }: { api: FitApi; onBack: () => void }) {
+  const [g, setG] = useState<Goal | null | undefined>(undefined);
+  const [net, setNet] = useState(false);
+  const load = useCallback(async () => {
+    setNet(false);
+    setG(undefined);
+    try { setG(await api.goal()); } catch { setNet(true); }
+  }, [api]);
+  useEffect(() => { void load(); }, [load]);
+  if (net) return <Status title="Цель" kind="net" text="Процент цели не загрузился. Проверь интернет и повтори." onRetry={() => void load()} onBack={onBack} />;
+  if (g === undefined) return <Status title="Цель" kind="load" onBack={onBack} />;
+  if (g === null) {
+    return <Status title="Цель" kind="empty" head="Нет вехи по весу" onBack={onBack}
+      text="Процент считается к вехе вида «84 кг к 31.12»: у цели или её подпроекта нужно число килограммов и срок." />;
+  }
+  return <View g={g} onBack={onBack} />;
 }

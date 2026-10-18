@@ -1,10 +1,9 @@
 // Мок-данные стенда «Тренер и питание» (варианты 18.10): программа «масса + сила + взрывная сила» (тренер/программа.md),
 // цель «84 кг к 31.12», питание 3250 ккал / Б185 / Ж80 / У445 (runs/mass-gain-20261018). День стенда — пн 16.11:
 // первый день блока 2 «Сила», четыре недели от старта 19.10. Тексты интерфейса — без тире (правило облика).
+// Экраны берут их через mockApi.ts — в форме ответов сервера.
 
-export type Dir = "up" | "hold" | "down";
-
-export type Speed = "fast" | "slow";
+import type { Dir, Speed } from "./api";
 
 /** Подход; speed — у взрыва (A) вместо запаса: «быстро / просела» (API: speed fast | slow). */
 export type SetRow = { w: number; r: number; rir: number | null; done: boolean; speed?: Speed };
@@ -59,14 +58,6 @@ export const WARMUP: { name: string; short: string; how: string; min: number | n
   { name: "Ходьба в подъём или велотренажёр", short: "Ходьба", how: "без усталости", min: 5 },
   { name: "Мобилизация бёдер и грудного отдела", short: "Мобилизация", how: "", min: null },
   { name: "Броски медбола с нарастанием", short: "Броски", how: "2 подхода", min: null },
-];
-
-/** «Сколько ещё мог?» — запас повторов; нажатие записывает подход (RPE: 3+ → 7, 2 → 8, 1 → 9, отказ → 10). */
-export const RESERVE = [
-  { v: 3, label: "3+", sub: "легко" },
-  { v: 2, label: "2", sub: "норм" },
-  { v: 1, label: "1", sub: "тяжело" },
-  { v: 0, label: "0", sub: "отказ" },
 ];
 
 export type Change = { name: string; from: string; to: string; unit: string; dir: Dir; why: string };

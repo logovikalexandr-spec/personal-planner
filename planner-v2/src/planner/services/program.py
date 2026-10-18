@@ -87,7 +87,7 @@ LAYOUT: dict[str, dict[str, tuple]] = {
         "Дыхание 90/90 (разминка)": ("W", "warmup", "none", 0, None),
         "Взятие на грудь с виса": ("A1", "power", "kg", 2.5,
                                    {"1": {"sets": 5, "lo": 3, "hi": 3, "hold": True,
-                                          "note": "блок 1 — техника с лёгким весом"}}),
+                                          "note": "блок 1: техника с лёгким весом"}}),
         "Броски медбола назад": ("A2", "power", "kg", 1, None),
         "Становая тяга с трап-грифом": (
             "B1", "strength", "kg", 5, _bb((4, 5), (5, 3), (3, 3, _BACK))
@@ -299,7 +299,7 @@ def progress(te, plan: dict, sets: list[dict], block: Block | None) -> Verdict:
 
     if missed:
         if role != "strength":
-            return Verdict("hold", top, f"ниже {lo} повторов — вес тот же", 0, drops)
+            return Verdict("hold", top, f"ниже {lo} повторов: вес тот же", 0, drops)
         misses += 1
         if drops < MAX_DROPS and (misses >= 2 or drops >= 1) and top > 0:
             w = max(0.0, min(floor_to(top * (1 - DROP), step), round(top - step, 2)))
@@ -307,9 +307,9 @@ def progress(te, plan: dict, sets: list[dict], block: Block | None) -> Verdict:
                    else "повторы снова упали: ещё −5 %")
             return Verdict("down", w, why, 0, drops + 1)
         if drops >= MAX_DROPS:
-            why = "повторы падают и после −10 % — нужна разгрузка"
+            why = "повторы падают и после −10 %: нужна разгрузка"
             return Verdict("hold", top, why, misses, drops)
-        why = f"ниже {lo} повторов: вес тот же, повторится — −5 %"
+        why = f"ниже {lo} повторов: вес тот же, повторится, будет −5 %"
         return Verdict("hold", top, why, misses, drops)
     if not full:
         return Verdict("hold", top, f"рабочий вес {_fmt(top)}: {len(at_top)} из {_of(need)}",

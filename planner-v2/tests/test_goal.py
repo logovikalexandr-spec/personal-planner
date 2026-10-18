@@ -105,12 +105,12 @@ def test_forecast_late_on_time_and_flat():
     on_time = {D: g.plan_on(START, MS, D)}
     assert g.forecast(on_time, START, MS, D)["text"] == "в срок"
     flat = g.forecast({D: 78.5}, START, MS, D)["text"]
-    assert flat == "вес не растёт — при таком ходе веху не взять"
+    assert flat == "вес не растёт: при таком ходе веху не взять"
     assert g.forecast({}, START, MS, D)["date"] is None
     assert g.forecast({D: 84.2}, START, MS, D)["text"] == "веха взята"
     day3 = START.on + timedelta(days=3)
     early = g.forecast({day3: 79.5}, START, MS, day3)
-    assert early["text"] == "прогноз — после недели взвешиваний"
+    assert early["text"] == "прогноз после недели взвешиваний"
 
 
 def test_chart_points_mondays_to_milestone():
@@ -225,8 +225,9 @@ def test_aura_heartbeat_in_day_and_session(ctx):
     assert ctx.get(f"/api/projects/1/nutrition/day/{D}", headers=HDR).json()["aura_at"]
     aura._last = None
     assert ctx.get("/api/workouts/queue", headers=HDR).status_code == 200
-    sid = ctx.get("/api/projects/1/workouts", headers=HDR).json()[0]["id"]
-    s = ctx.get(f"/api/workouts/{sid}", headers=HDR).json()
+    listed = ctx.get("/api/projects/1/workouts", headers=HDR).json()[0]
+    assert listed["aura_at"]  # итог из списка тоже знает, что Mac на связи
+    s = ctx.get(f"/api/workouts/{listed['id']}", headers=HDR).json()
     assert s["aura_at"] and s["created_at"]
 
 

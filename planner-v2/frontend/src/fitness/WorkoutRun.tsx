@@ -1,38 +1,27 @@
-import { Fragment, useEffect, useRef, useState } from "react";
-import { RESERVE, WARMUP, WORKOUT, type Exercise, type SetRow, type Speed } from "./mock";
-import { Head, Icon, Obj, Ring, Screen, fmt, mmss, step } from "./ui";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { clientToday } from "../lib/clientDate";
+import { confirmDialog } from "../lib/confirm";
+import type { DayPlan, FitApi, PlanEx, Session, Speed, WarmStep } from "./api";
+import { exState, plural, restLeft, restMax, scheme, setsIn, short, target, weighted, type ExState, type SetRow } from "./logic";
+import { Head, Icon, Ring, Screen, Status, Stepper, fmt, mmss, step } from "./ui";
+import { WorkoutSummary } from "./WorkoutSummary";
 
-// Тренировка идёт (варианты 18.10). Подход записывается одним нажатием «сколько ещё мог»: запас 3+ · 2 · 1 · отказ
-// (решение Александра 18.10: RPE — кнопками); вес и повторы стоят из программы, правятся шагом. После записи — отдых
-// по программе. 1 «Фокус» — одно упражнение крупно; 2 «Лента» — вся тренировка, текущее раскрыто; 3 «Бенто» — плитки;
-// 4 «Сборка» — выбор Александра 18.10: список гармошкой, раскрытое — как в 1, под ним «Отдых» и «Подходы» из 3.
-// В 4 — выбор Александра n5 (18.10 «warm-v2 две кнопки»): разминка «Шаг» и «Быстро / Просела» у взрыва A.
+// Тренировка идёт — «Сборка», выбор Александра 18.10 (вариант 4; 1–3 — в git 442c6c8): список гармошкой («Б1 нажал,
+// раскрыл — видишь упражнение, потом нажимаешь на следующий»), под раскрытым — «Отдых» и «Подходы». Подход
+// записывается одним нажатием «сколько ещё мог»: запас 3+ · 2 · 1 · отказ (решение 18.10: RPE — кнопками); у взрыва A —
+// «Быстро / Просела» (n5). Разминка — «Шаг» (n5). План дня, веса и отдых — от сервера (программа кодом); отдых — от
+// нажатия: время подхода хранит сервер, после перезагрузки остаток тот же; «СТАРТ» — на нижней границе отдыха программы.
 
-const now = WORKOUT.exercises.find((e) => e.state === "now")!;
-const nextEx = WORKOUT.exercises.find((e) => e.state === "next")!;
+/** «Сколько ещё мог?» — запас повторов; нажатие записывает подход (RPE: 3+ → 7, 2 → 8, 1 → 9, отказ → 10). */
+const RESERVE = [
+  { v: 3, label: "3+", sub: "легко" },
+  { v: 2, label: "2", sub: "норм" },
+  { v: 1, label: "1", sub: "тяжело" },
+  { v: 0, label: "0", sub: "отказ" },
+];
 
-/** Живой подход на стенде: нажатие записывает подход и запускает отдых. */
-function useRun() {
-  const [sets, setSets] = useState<SetRow[]>(now.sets!);
-  const [w, setW] = useState(85);
-  const [r, setR] = useState(4);
-  const [left, setLeft] = useState(WORKOUT.rest.left);
-  const [fresh, setFresh] = useState(-1);
-  useEffect(() => {
-    const id = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  const cur = sets.findIndex((s) => !s.done);
-  const log = (rir: number) => {
-    if (cur < 0) return;
-    setSets((all) => all.map((s, i) => (i === cur ? { w, r, rir, done: true } : s)));
-    setFresh(cur);
-    setLeft(WORKOUT.rest.total);
-  };
-  const done = WORKOUT.setsDone + sets.filter((s) => s.done).length - 2;
-  return { sets, cur, w, r, setW, setR, left, log, fresh, done };
-}
-type Run = ReturnType<typeof useRun>;
+const haptic = () => (window as any).Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.("success");
+const mins = (s: number) => fmt(s / 60);
 
 function Reserve({ onLog, off = false, tall = false }: { onLog: (rir: number) => void; off?: boolean; tall?: boolean }) {
   return (
@@ -52,276 +41,15 @@ function SetChips({ sets, cur, fresh, cols }: { sets: SetRow[]; cur: number; fre
       {sets.map((s, i) => (
         <div key={i} className={`fx-set${s.done ? " done" : i === cur ? " now" : ""}${i === fresh ? " fresh" : ""}`}>
           <b className="num">{s.done ? (s.w ? `${fmt(s.w)} × ${s.r}` : `× ${s.r}`) : i + 1}</b>
-          <span>{s.done ? (s.speed ? (s.speed === "fast" ? "быстро" : "просела") : `запас ${s.rir === 3 ? "3+" : s.rir}`) : i === cur ? "сейчас" : "подход"}</span>
+          <span>{s.done ? (s.speed ? (s.speed === "fast" ? "быстро" : "просела") : s.rir == null ? "записан" : `запас ${s.rir === 3 ? "3+" : s.rir}`) : i === cur ? "сейчас" : "подход"}</span>
         </div>
       ))}
     </div>
   );
 }
 
-function Stepper({ value, unit, step: d, onChange, label }: {
-  value: number; unit: string; step: number; onChange: (v: number) => void; label: string;
-}) {
-  return (
-    <div className="fx-step" aria-label={label}>
-      <button className="fx-round sm" aria-label={`${label} меньше`} onClick={() => onChange(value - d)}><Icon n="minus" size={18} /></button>
-      <div className="fx-step-v"><b className="num">{String(value).replace(".", ",")}</b><span>{unit}</span></div>
-      <button className="fx-round sm" aria-label={`${label} больше`} onClick={() => onChange(value + d)}><Icon n="plus" size={18} /></button>
-    </div>
-  );
-}
-
-function Rest({ run, compact = false }: { run: Run; compact?: boolean }) {
-  const pct = (run.left / WORKOUT.rest.total) * 100;
-  return (
-    <div className={`fx-rest${compact ? " compact" : ""}`}>
-      <Ring pct={pct} size={compact ? 40 : 52} hole={compact ? 76 : 80} label={`Отдых ${mmss(run.left)}`}>
-        <Icon n="timer" size={compact ? 16 : 18} />
-      </Ring>
-      <div className="fx-rest-t">
-        <div className="fx-lbl0">{run.left > 0 ? "Отдых" : "Отдых закончился"}</div>
-        <div className="fx-rest-v"><b className="num">{mmss(run.left)}</b><span> из {mmss(WORKOUT.rest.total)}</span></div>
-      </div>
-      <button className="fx-pill ghost sm" onClick={() => undefined}>Пропустить</button>
-    </div>
-  );
-}
-
-function Dock() {
-  return (
-    <div className="fx-dock">
-      <button className="fx-pill ghost">Завершить тренировку</button>
-    </div>
-  );
-}
-
-/* ── 1 · Фокус: одно упражнение крупно, ниже отдых, почему этот вес и что дальше ── */
-function V1() {
-  const run = useRun();
-  return (
-    <Screen>
-      <Head title={WORKOUT.title} sub={WORKOUT.block} />
-      <div className="fx-chips fx-e" style={step(0)}>
-        <span className="fx-chip"><b className="num">{run.done}</b> из {WORKOUT.setsTotal} подходов</span>
-        <span className="fx-chip"><b className="num">{WORKOUT.elapsed}</b> мин идёт</span>
-      </div>
-
-      <section className="aura-glass fx-card fx-e" style={step(1)}>
-        <div className="fx-ex-top"><span className="fx-code">{now.code}</span><span className="fx-dim">{now.scheme} · цель {now.target}</span></div>
-        <h2 className="fx-title">{now.name}</h2>
-        <SetChips sets={run.sets} cur={run.cur} fresh={run.fresh} />
-        <div className="fx-steps">
-          <Stepper label="Вес" value={run.w} unit="кг" step={2.5} onChange={run.setW} />
-          <Stepper label="Повторы" value={run.r} unit="повт." step={1} onChange={run.setR} />
-        </div>
-        <div className="fx-ask">Сколько ещё мог? Нажатие запишет подход {run.cur + 1}</div>
-        <Reserve onLog={run.log} off={run.cur < 0} tall />
-      </section>
-
-      <section className="aura-glass fx-card sm fx-e" style={step(2)}><Rest run={run} /></section>
-
-      <section className="fx-in fx-why fx-e" style={step(3)}>
-        <Obj m="advice" className="fx-obj-r" />
-        <div className="fx-lbl0">Почему {now.target}</div>
-        <p>{WORKOUT.why}</p>
-      </section>
-
-      <section className="fx-in fx-next fx-e" style={step(4)}>
-        <Obj m="next" className="fx-obj-r" />
-        <div className="fx-lbl0">Дальше · {nextEx.code}</div>
-        <div className="fx-next-t">{nextEx.name}</div>
-        <div className="fx-faint">{nextEx.scheme} · {nextEx.target}</div>
-      </section>
-      <Dock />
-    </Screen>
-  );
-}
-
-/* ── 2 · Лента: вся тренировка списком; сделанное свёрнуто, текущее раскрыто с подходами ── */
-function V2() {
-  const run = useRun();
-  const pct = (run.done / WORKOUT.setsTotal) * 100;
-  return (
-    <Screen>
-      <Head title={WORKOUT.title} sub={WORKOUT.block} />
-      <div className="fx-meter fx-e" style={step(0)}>
-        <div className="fx-meter-row"><span><b className="num">{run.done}</b> из {WORKOUT.setsTotal} подходов</span><span className="fx-faint num">{WORKOUT.elapsed} мин</span></div>
-        <div className="fx-bar"><i style={{ width: `${pct}%` }} /></div>
-      </div>
-
-      <div className="fx-list">
-        {WORKOUT.exercises.map((e, k) =>
-          e.state === "now" ? (
-            <section key={e.code} className="aura-glass fx-card fx-e" style={step(1 + Math.min(k, 4))}>
-              <div className="fx-ex-top"><span className="fx-code on">{e.code}</span><span className="fx-dim">{e.scheme} · цель {e.target}</span></div>
-              <h2 className="fx-title sm">{e.name}</h2>
-              <div className="fx-table" role="table">
-                <div className="fx-tr th" role="row"><span>подход</span><span>кг</span><span>повт.</span><span>запас</span></div>
-                {run.sets.map((s, i) => (
-                  <div key={i} role="row" className={`fx-tr${s.done ? " done" : i === run.cur ? " now" : ""}${i === run.fresh ? " fresh" : ""}`}>
-                    <span>{s.done ? <i className="fx-tick"><Icon n="check" size={13} /></i> : i + 1}</span>
-                    <span className="num">{i === run.cur ? run.w : s.w}</span>
-                    <span className="num">{i === run.cur ? run.r : s.r}</span>
-                    <span className="num">{s.done ? (s.rir === 3 ? "3+" : s.rir) : i === run.cur ? "?" : ""}</span>
-                  </div>
-                ))}
-              </div>
-              {run.cur >= 0 && <><div className="fx-ask">Подход {run.cur + 1}: сколько ещё мог?</div><Reserve onLog={run.log} off={run.cur < 0} /></>}
-              <div className="fx-sep" />
-              <Rest run={run} compact />
-            </section>
-          ) : (
-            <div key={e.code} className={`fx-row fx-e${e.state === "done" ? " done" : ""}`} style={step(1 + Math.min(k, 4))}>
-              {e.state === "done" ? <i className="fx-tick lg"><Icon n="check" size={15} /></i> : <span className="fx-code">{e.code}</span>}
-              <div className="fx-row-t">
-                <div className="fx-row-n">{e.name}</div>
-                <div className="fx-faint">{e.scheme} · {e.target}{e.note ? ` · ${e.note}` : ""}</div>
-              </div>
-            </div>
-          ),
-        )}
-      </div>
-      <Dock />
-    </Screen>
-  );
-}
-
-/* ── 3 · Бенто: подход широкой плиткой, вокруг плитки отдыха, счёта, «почему» и «дальше», ниже карта тренировки ── */
-function V3() {
-  const run = useRun();
-  const pct = (run.left / WORKOUT.rest.total) * 100;
-  return (
-    <Screen>
-      <Head title={WORKOUT.title} sub={WORKOUT.block} />
-      <section className="aura-glass fx-card fx-e" style={step(0)}>
-        <div className="fx-ex-top"><span className="fx-code on">{now.code}</span><span className="fx-dim">подход {run.cur + 1} из {run.sets.length}</span></div>
-        <h2 className="fx-title sm">{now.name}</h2>
-        <div className="fx-hero-num"><b className="num">{run.w}</b><small>кг</small><em>×</em><b className="num">{run.r}</b><small>повт.</small></div>
-        <SetChips sets={run.sets} cur={run.cur} fresh={run.fresh} />
-        <div className="fx-ask">Сколько ещё мог?</div>
-        <Reserve onLog={run.log} off={run.cur < 0} />
-      </section>
-
-      <div className="ah2-bento fx-bento">
-        <div className="aura-glass ah2-tile fx-e" style={step(1)}>
-          <div className="ah2-lbl">Отдых</div>
-          <div className="ah2-day-row"><div className="ah2-frac num">{mmss(run.left)}</div><Ring pct={pct} size={44} hole={76} /></div>
-          <div className="ah2-sub">из {mmss(WORKOUT.rest.total)} по программе</div>
-        </div>
-        <div className="aura-glass ah2-tile fx-e" style={step(2)}>
-          <div className="ah2-lbl">Подходы</div>
-          <div className="ah2-frac num">{run.done}<small> / {WORKOUT.setsTotal}</small></div>
-          <div className="ah2-sub">{WORKOUT.elapsed} мин идёт</div>
-        </div>
-        <div className="aura-glass ah2-tile ah2-next fx-wide fx-e" style={step(3)}>
-          <Obj m="advice" className="ah2-obj" />
-          <div className="ah2-lbl">Почему {now.target}</div>
-          <div className="fx-tile-p">{WORKOUT.why}</div>
-        </div>
-      </div>
-
-      <div className="fx-lbl fx-e" style={step(4)}>Дальше: {nextEx.name} · {nextEx.target}</div>
-      <div className="fx-map fx-e" style={step(5)}>
-        {WORKOUT.exercises.map((e) => (
-          <span key={e.code} className={`fx-mapc ${e.state}`}>
-            {e.state === "done" ? <Icon n="check" size={13} /> : null}<b>{e.code}</b>{e.short ?? e.name}
-          </span>
-        ))}
-      </div>
-      <Dock />
-    </Screen>
-  );
-}
-
-/* ── 4 · Сборка (Александр 18.10): «должен быть список… Б1 нажал, раскрыл — видишь упражнение, потом нажимаешь на
-   следующий»; раскрытое — как в «Фокусе», ниже отдых и подходы — из «Бенто». Отдых — по блоку программы
-   (тренер/программа.md): A 2–3 мин, B 3–4, C 1,5–2; у D в программе отдыха нет — как у C. Нажатие «сколько ещё мог»
-   записывает подход и запускает отдых; кольцо наливается до нижней границы, на ней — «СТАРТ» и вибрация Telegram;
-   последний подход упражнения раскрывает следующее. ── */
-
-const REST: Record<string, [number, number]> = { A: [120, 180], B: [180, 240], C: [90, 120], D: [90, 120] };
-const restOf = (code: string) => REST[code[0]] ?? REST.C;
-const mins = (s: number) => fmt(s / 60);
-
-function load(e: Exercise) {
-  const m = e.target.match(/^([\d,.]+)\s*(кг|см)/);
-  return m ? { w: Number(m[1].replace(",", ".")), unit: m[2], d: e.step ?? (m[2] === "см" ? 5 : 2.5) } : { w: 0, unit: "", d: 0 };
-}
-function plan(scheme: string) {
-  const m = scheme.match(/(\d+)\s*×\s*(\d+)/);
-  return { n: Number(m?.[1] ?? 3), r: Number(m?.[2] ?? 8) };
-}
-
-type Start = { list: Exercise[]; open: number; rest: { at: number; left: number; total: number; on: boolean }; elapsed: number };
-const START: Start = {
-  list: WORKOUT.exercises, open: WORKOUT.exercises.findIndex((e) => e.state === "now"),
-  rest: { at: WORKOUT.exercises.findIndex((e) => e.state === "now"), left: WORKOUT.rest.left, total: WORKOUT.rest.total, on: true },
-  elapsed: WORKOUT.elapsed,
-};
-
-function useWorkout(start: Start = START) {
-  const list = start.list;
-  const [ex, setEx] = useState(() =>
-    list.map((e) => {
-      const u = load(e), p = plan(e.scheme);
-      const sets: SetRow[] = e.sets ?? Array.from({ length: p.n }, () => ({ w: u.w, r: p.r, rir: e.state === "done" ? 2 : null, done: e.state === "done" }));
-      const next = sets.find((s) => !s.done);
-      return { sets, w: next?.w ?? u.w, r: next?.r ?? p.r };
-    }),
-  );
-  const [open, setOpen] = useState(start.open);
-  const [rest, setRest] = useState(start.rest);
-  const [fresh, setFresh] = useState<[number, number]>([-1, -1]);
-  useEffect(() => {
-    const id = window.setInterval(() => setRest((s) => (s.on ? { ...s, left: s.left - 1 } : s)), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  useEffect(() => {
-    // отдых кончился — вибрация Telegram (работает, пока Mini App на экране)
-    if (rest.on && rest.left === 0) (window as any).Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.("success");
-  }, [rest.on, rest.left]);
-  const log = (k: number, rir: number | null, speed?: Speed, reps?: number) => {
-    const x = ex[k], cur = x.sets.findIndex((s) => !s.done);
-    if (cur < 0) return;
-    const sets = x.sets.map((s, i) => (i === cur ? { w: x.w, r: reps ?? x.r, rir, done: true, ...(speed ? { speed } : {}) } : s));
-    setEx((all) => all.map((y, i) => (i === k ? { ...y, sets } : y)));
-    setFresh([k, cur]);
-    const [min] = restOf(list[k].code);
-    setRest({ at: k, left: min, total: min, on: true });
-    if (sets.every((s) => s.done) && k + 1 < ex.length) window.setTimeout(() => setOpen(k + 1), 700);
-  };
-  const patch = (k: number, p: { w?: number; r?: number }) => setEx((all) => all.map((y, i) => (i === k ? { ...y, ...p } : y)));
-  const done = ex.reduce((t, x) => t + x.sets.filter((s) => s.done).length, 0);
-  const total = ex.reduce((t, x) => t + x.sets.length, 0);
-  return { list, elapsed: start.elapsed, ex, open, setOpen, rest, skip: () => setRest((s) => ({ ...s, on: false })), log, patch, fresh, done, total };
-}
-type Wk = ReturnType<typeof useWorkout>;
-
-/** Плитка «Отдых» из «Бенто»: идёт — обратный счёт и «Пропустить»; кончился — «СТАРТ» (Александр 18.10: «хватит сигнала
- *  на экране», без сообщений бота) и сколько отдыхал; до подхода — ждёт. */
-function RestTile({ wk }: { wk: Wk }) {
-  const r = wk.rest;
-  const [min, max] = restOf(wk.list[r.at].code);
-  const rested = r.total - r.left;
-  const st = !r.on ? "idle" : r.left > 0 ? "run" : "end";
-  return (
-    <div className={`aura-glass ah2-tile fx-rtile ${st}`} aria-live="polite">
-      <div className="ah2-lbl">{st === "end" ? "Отдых закончился" : "Отдых"}</div>
-      <div className="ah2-day-row">
-        <div className={`ah2-frac num${st === "end" ? " fx-start" : ""}`}>{st === "run" ? mmss(r.left) : st === "end" ? "СТАРТ" : mmss(min)}</div>
-        <Ring pct={st === "idle" ? 0 : Math.min(100, (rested / r.total) * 100)} size={44} hole={76} label={`Отдых ${st === "run" ? mmss(r.left) : ""}`} />
-      </div>
-      <div className={`ah2-sub${st === "end" && rested > max ? " fx-warn" : ""}`}>
-        {st === "run" ? `по программе ${mins(min)}–${mins(max)} мин` : st === "end" ? `отдых ${mmss(rested)}${rested > max ? ", дольше программы" : ` · можно до ${mmss(max)}`}` : "начнётся после подхода"}
-      </div>
-      {st === "run" && <button className="fx-pill ghost sm fx-tile-b" onClick={wk.skip}>Пропустить</button>}
-    </div>
-  );
-}
-
 /* ── n5 (18.10): взрыв A — подход отмечается скоростью, не запасом (программа: «каждое — на максимальной скорости;
-   скорость упала — подход закончен», вес растёт, только пока скорость не падает — services/program.py).
-   «Две кнопки» — быстро и просела поровну (выбор Александра 18.10). ── */
+   скорость упала — подход закончен», вес растёт, только пока скорость не падает — services/program.py). ── */
 function SpeedAsk({ n, onLog }: { n: number; onLog: (s: Speed) => void }) {
   return (
     <>
@@ -335,28 +63,59 @@ function SpeedAsk({ n, onLog }: { n: number; onLog: (s: Speed) => void }) {
   );
 }
 
-/* ── n5 (18.10): разминка программы, 10 мин (WARMUP): шаги с минутами идут по таймеру, отметка — «Готово»; последний
-   шаг раскрывает A1, как последний подход раскрывает следующее упражнение. «Шаг» (выбор Александра 18.10) — как «Фокус»:
-   один шаг крупно, капсулы шагов, под ним плитки таймера шага и всей разминки; свёрнута — строка W гармошки. ── */
-function useWarm(going: boolean, onDone: () => void) {
-  const [done, setDone] = useState(() => WARMUP.map((_, i) => !going || i === 0));
-  const [left, setLeft] = useState(192); // стенд: ходьба идёт, 3:12 из 5:00
-  const cur = done.findIndex((d) => !d);
+/* ── отдых: от нажатия по часам сервера ── */
+type Rest = { since: number; total: number; max: number; at: number };
+
+/** Плитка «Отдых»: идёт — обратный счёт и «Пропустить»; кончился — «СТАРТ» (Александр 18.10: «хватит сигнала на экране»,
+ *  без сообщений бота) и сколько отдыхал; до подхода — ждёт. */
+function RestTile({ rest, idle, left, onSkip }: { rest: Rest | null; idle: number; left: number; onSkip: () => void }) {
+  const rested = rest ? rest.total - left : 0;
+  const st = !rest ? "idle" : left > 0 ? "run" : "end";
+  const total = rest?.total ?? idle, max = rest?.max ?? idle;
+  return (
+    <div className={`aura-glass ah2-tile fx-rtile ${st}`} aria-live="polite">
+      <div className="ah2-lbl">{st === "end" ? "Отдых закончился" : "Отдых"}</div>
+      <div className="ah2-day-row">
+        <div className={`ah2-frac num${st === "end" ? " fx-start" : ""}`}>{st === "run" ? mmss(left) : st === "end" ? "СТАРТ" : mmss(idle)}</div>
+        <Ring pct={st === "idle" ? 0 : Math.min(100, (rested / total) * 100)} size={44} hole={76} label={`Отдых ${st === "run" ? mmss(left) : ""}`} />
+      </div>
+      <div className={`ah2-sub${st === "end" && rested > max ? " fx-warn" : ""}`}>
+        {st === "run" ? `по программе ${mins(total)}–${mins(max)} мин` : st === "end" ? `отдых ${mmss(rested)}${rested > max ? ", дольше программы" : ` · можно до ${mmss(max)}`}` : "начнётся после подхода"}
+      </div>
+      {st === "run" && <button className="fx-pill ghost sm fx-tile-b" onClick={onSkip}>Пропустить</button>}
+    </div>
+  );
+}
+
+/* ── n5 (18.10): разминка программы, 10 мин (plan.warmup): шаги с минутами идут по таймеру, отметка — «Готово»;
+   последний шаг раскрывает A1. Отметки и начало шага — на устройстве (переживают перезагрузку). ── */
+type WarmSaved = { done: boolean[]; at: number };
+
+function useWarm(key: string, steps: WarmStep[], started: boolean, now: number, onTick: () => void, onDone: () => void) {
+  const [w, setW] = useState<WarmSaved>(() => {
+    if (started) return { done: steps.map(() => true), at: 0 };
+    try {
+      const v = JSON.parse(localStorage.getItem(key) ?? "null") as WarmSaved | null;
+      if (v && Array.isArray(v.done) && v.done.length === steps.length) return v;
+    } catch { /* нет сохранённого — с начала */ }
+    return { done: steps.map(() => false), at: Date.now() };
+  });
+  useEffect(() => { try { localStorage.setItem(key, JSON.stringify(w)); } catch { /* приватный режим */ } }, [key, w]);
+  const cur = w.done.findIndex((d) => !d);
+  const s = cur >= 0 ? steps[cur] : undefined;
+  const left = s?.min ? Math.max(0, Math.ceil(s.min * 60 - (now - w.at) / 1000)) : 0;
+  const rang = useRef(-1);
   useEffect(() => {
-    const id = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  useEffect(() => {
-    if (left === 0 && cur >= 0 && WARMUP[cur].min) (window as any).Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.("success");
-  }, [left, cur]);
+    if (s?.min && left === 0 && rang.current !== cur) { rang.current = cur; haptic(); }
+  }, [left, cur, s?.min]);
   const tick = (i: number) => {
-    const next = done.map((d, j) => (j === i ? !d : d));
-    const c = next.findIndex((d) => !d);
-    setDone(next);
-    if (c >= 0 && c !== cur) setLeft((WARMUP[c].min ?? 0) * 60);
+    const done = w.done.map((d, j) => (j === i ? !d : d));
+    const c = done.findIndex((d) => !d);
+    setW({ done, at: c !== cur ? Date.now() : w.at });
+    onTick();
     if (c < 0) window.setTimeout(onDone, 700);
   };
-  return { done, cur, left, tick, n: done.filter(Boolean).length };
+  return { steps, done: w.done, cur, left, tick, n: w.done.filter(Boolean).length };
 }
 type Warm = ReturnType<typeof useWarm>;
 
@@ -367,159 +126,317 @@ function WarmRow({ w, onOpen, k }: { w: Warm; onOpen: () => void; k: number }) {
       {all ? <i className="fx-tick lg"><Icon n="check" size={15} /></i> : <span className={`fx-code${w.n ? " on" : ""}`}>W</span>}
       <span className="fx-row-t">
         <span className="fx-row-n">Разминка</span>
-        <span className="fx-faint">10 мин · {all ? "сделана" : `шаг ${w.cur + 1}: ${WARMUP[w.cur].short}`}</span>
+        <span className="fx-faint">10 мин · {all ? "сделана" : `шаг ${w.cur + 1}: ${short(w.steps[w.cur].name)}`}</span>
       </span>
-      <span className="fx-faint num">{w.n && !all ? `${w.n}/${WARMUP.length}` : ""}</span>
+      <span className="fx-faint num">{w.n && !all ? `${w.n}/${w.steps.length}` : ""}</span>
       <i className="fx-acc-c"><Icon n="chev" size={16} /></i>
     </button>
   );
 }
 
-function WarmHead({ w, onClose, sub }: { w: Warm; onClose: () => void; sub: string }) {
-  return (
-    <button className="fx-acc-h" onClick={onClose} aria-expanded="true">
-      <span className={`fx-code${w.cur < 0 ? "" : " on"}`}>W</span>
-      <span className="fx-dim">{sub}</span>
-      <i className="fx-acc-c up"><Icon n="chev" size={16} /></i>
-    </button>
-  );
-}
-
 /** Один шаг крупно, «Готово» — следующий; под ним таймер шага и вся разминка. */
-function WarmStep({ w, onClose, first }: { w: Warm; onClose: () => void; first: Exercise }) {
-  const i = Math.max(w.cur, 0), s = WARMUP[i], nx = WARMUP[i + 1];
+function WarmCard({ w, onClose, first }: { w: Warm; onClose: () => void; first: PlanEx }) {
+  const i = Math.max(w.cur, 0), s = w.steps[i], nx = w.steps[i + 1];
   const pct = s.min ? ((s.min * 60 - w.left) / (s.min * 60)) * 100 : 0;
+  const all = w.cur < 0;
   return (
     <>
       <section className="aura-glass fx-card fx-acc fx-e" style={step(1)}>
-        <WarmHead w={w} onClose={onClose} sub={`Разминка · шаг ${i + 1} из ${WARMUP.length}`} />
+        <button className="fx-acc-h" onClick={onClose} aria-expanded="true">
+          <span className={`fx-code${all ? "" : " on"}`}>W</span>
+          <span className="fx-dim">Разминка · шаг {i + 1} из {w.steps.length}</span>
+          <i className="fx-acc-c up"><Icon n="chev" size={16} /></i>
+        </button>
         <h2 className="fx-title">{s.name}</h2>
         {s.how && <p className="fx-whow">{s.how}</p>}
-        <div className="fx-sets" style={{ gridTemplateColumns: `repeat(${WARMUP.length}, 1fr)` }}>
-          {WARMUP.map((x, j) => (
+        <div className="fx-sets" style={{ gridTemplateColumns: `repeat(${w.steps.length}, 1fr)` }}>
+          {w.steps.map((x, j) => (
             <div key={x.name} className={`fx-set${w.done[j] ? " done" : j === w.cur ? " now" : ""}`}>
-              <b className="num">{j + 1}</b><span>{x.short}</span>
+              <b className="num">{j + 1}</b><span>{short(x.name)}</span>
             </div>
           ))}
         </div>
         <button className="fx-rir-b fx-spd-main" onClick={() => w.tick(i)}>
-          <b>Готово</b><span>{nx ? `дальше: ${nx.short}` : `дальше: ${first.code} ${first.name}`}</span>
+          <b>{w.done[i] ? "Вернуть" : "Готово"}</b><span>{nx ? `дальше: ${short(nx.name)}` : `дальше: ${first.code} ${first.name}`}</span>
         </button>
       </section>
       <div className="ah2-bento fx-bento fx-e" style={step(2)}>
         <div className={`aura-glass ah2-tile fx-rtile${s.min && w.left === 0 ? " end" : ""}`} aria-live="polite">
-          <div className="ah2-lbl">{s.min ? (w.left ? s.short : `${s.short}: время`) : "Без таймера"}</div>
+          <div className="ah2-lbl">{s.min ? (w.left ? short(s.name) : `${short(s.name)}: время`) : "Без таймера"}</div>
           <div className="ah2-day-row">
             <div className={`ah2-frac num${s.min && !w.left ? " fx-start" : ""}`}>{s.min ? (w.left ? mmss(w.left) : "ГОТОВО") : "·"}</div>
-            {s.min ? <Ring pct={pct} size={44} hole={76} label={`${s.short} ${mmss(w.left)}`} /> : null}
+            {s.min ? <Ring pct={pct} size={44} hole={76} label={`${short(s.name)} ${mmss(w.left)}`} /> : null}
           </div>
           <div className="ah2-sub">{s.min ? `из ${s.min} мин по программе` : "отметь, когда сделал"}</div>
         </div>
         <div className="aura-glass ah2-tile">
           <div className="ah2-lbl">Разминка</div>
-          <div className="ah2-frac num">{w.n}<small> / {WARMUP.length}</small></div>
-          <div className="ah2-sub">потом {first.code} · {first.short ?? first.name}</div>
-          <div className="fx-bar fx-tile-bar"><i style={{ width: `${(w.n / WARMUP.length) * 100}%` }} /></div>
+          <div className="ah2-frac num">{w.n}<small> / {w.steps.length}</small></div>
+          <div className="ah2-sub">потом {first.code} · {first.name}</div>
+          <div className="fx-bar fx-tile-bar"><i style={{ width: `${(w.n / w.steps.length) * 100}%` }} /></div>
         </div>
       </div>
     </>
   );
 }
 
-/** Стенд: тренировка идёт (run, разминка сделана), разминка идёт (warm) или идёт A1 после первого быстрого подхода (speed). */
-type Phase = "run" | "warm" | "speed";
-function startFor(phase: Phase): Start {
-  if (phase === "run") return START;
-  const list: Exercise[] = WORKOUT.exercises.map((e, k) => ({
-    ...e, note: undefined, sets: undefined, state: k === 0 && phase === "speed" ? "now" : "next",
-  }));
-  if (phase === "speed") {
-    const a = list[0];
-    a.sets = Array.from({ length: 4 }, (_, i) => ({ w: 6, r: 3, rir: null, done: i === 0, ...(i === 0 ? { speed: "fast" as const } : {}) }));
-    return { list, open: 0, rest: { at: 0, left: 94, total: 120, on: true }, elapsed: 14 };
-  }
-  return { list, open: -1, rest: { at: 0, left: 120, total: 120, on: false }, elapsed: 4 };  // пока разминка, ниже всё свёрнуто
-}
-
-function V4({ phase = "run" }: { phase?: Phase }) {
-  const wk = useWorkout(startFor(phase));
-  const [wOpen, setWOpen] = useState(phase === "warm");
-  const w = useWarm(phase === "warm", () => { setWOpen(false); wk.setOpen(0); });
-  const was = useRef(wk.open);   // прокрутка — только когда раскрытое сменилось (StrictMode дважды зовёт эффект)
+/** Тренировка на данных: подходы — сразу на экране, на сервер — списком целиком; нет сети — повтор, пока не уйдёт. */
+function Run({ api, plan, session, onBack, onFinish, onSummary }: {
+  api: FitApi; plan: DayPlan; session: Session | null; onBack: () => void;
+  onFinish: (s: Session) => void; onSummary: () => void;
+}) {
+  const list = plan.exercises;
+  const [ex, setEx] = useState<ExState[]>(() => list.map((e) => exState(e, session?.sets ?? [])));
+  const started = ex.some((x) => x.sets.some((s) => s.done));
+  const [skew, setSkew] = useState(() => (session?.server_now ? Date.parse(session.server_now) - Date.now() : 0));
+  const [created, setCreated] = useState(() => (session?.created_at ? Date.parse(session.created_at) : null));
+  const [rest, setRest] = useState<Rest | null>(() => {
+    const r = session?.rest;
+    const at = r ? list.findIndex((e) => e.exercise_id === r.exercise_id) : -1;
+    return r && at >= 0 ? { since: Date.parse(r.since), total: r.rest_s, max: restMax(list[at]), at } : null;
+  });
+  const [skipped, setSkipped] = useState(false);
+  const [open, setOpen] = useState(() => (started ? ex.findIndex((x) => x.sets.some((s) => !s.done)) : -1));
+  const [fresh, setFresh] = useState<[number, number]>([-1, -1]);
+  const [sync, setSync] = useState<"ok" | "wait">("ok");
+  const [finishing, setFinishing] = useState(false);
+  const [err, setErr] = useState("");
+  const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    if (was.current === wk.open) return;
-    was.current = wk.open;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // сессия — с первого действия (отметка разминки или подход): открыть экран — ещё не тренировка
+  const sid = useRef<number | null>(session?.id ?? null);
+  const starting = useRef<Promise<number> | null>(null);
+  const take = (s: Session) => {
+    if (s.server_now) setSkew(Date.parse(s.server_now) - Date.now());
+    if (s.created_at) setCreated(Date.parse(s.created_at));
+  };
+  const ensure = useCallback(() => {
+    if (sid.current != null) return Promise.resolve(sid.current);
+    if (!starting.current) {
+      starting.current = api.start(plan.date, plan.template.id).then((s) => { sid.current = s.id; take(s); return s.id; });
+      starting.current.catch(() => { starting.current = null; });
+    }
+    return starting.current;
+  }, [api, plan.date, plan.template.id]);
+
+  const latest = useRef(setsIn(plan, ex));
+  const busy = useRef(false), dirty = useRef(false), retry = useRef<number>();
+  const push = useCallback(async (): Promise<boolean> => {
+    if (busy.current) { dirty.current = true; return false; }
+    busy.current = true;
+    window.clearTimeout(retry.current);
+    try {
+      do {
+        dirty.current = false;
+        const s = await api.sets(await ensure(), latest.current);
+        take(s);
+        if (s.rest) {
+          const r = s.rest;
+          setRest((cur) => (cur && list[cur.at]?.exercise_id === r.exercise_id ? { ...cur, since: Date.parse(r.since), total: r.rest_s } : cur));
+        }
+      } while (dirty.current);
+      setSync("ok");
+      return true;
+    } catch {
+      setSync("wait");
+      retry.current = window.setTimeout(() => void push(), 5000);
+      return false;
+    } finally {
+      busy.current = false;
+    }
+  }, [api, ensure, list]);
+  useEffect(() => () => window.clearTimeout(retry.current), []);
+
+  const left = rest ? restLeft(rest.since, rest.total, skew, now) : 0;
+  const shown = rest && !skipped && rest.total - left < 30 * 60 ? rest : null; // через полчаса отдых не показываем
+  const rang = useRef(0);
+  useEffect(() => {
+    if (shown && left <= 0 && rang.current !== shown.since) { rang.current = shown.since; haptic(); }
+  }, [shown, left]);
+
+  const log = (k: number, rir: number | null, speed?: Speed) => {
+    const x = ex[k], cur = x.sets.findIndex((s) => !s.done);
+    if (cur < 0) return;
+    const sets = x.sets.map((s, i) => (i === cur ? { w: x.w, r: x.r, rir, done: true, ...(speed ? { speed } : {}) } : s));
+    const next = ex.map((y, i) => (i === k ? { ...y, sets } : y));
+    setEx(next);
+    setFresh([k, cur]);
+    setRest({ since: Date.now() + skew, total: list[k].rest_s, max: restMax(list[k]), at: k });
+    setSkipped(false);
+    setErr("");
+    latest.current = setsIn(plan, next);
+    void push();
+    if (sets.every((s) => s.done) && k + 1 < ex.length) window.setTimeout(() => setOpen(k + 1), 700);
+  };
+  const patch = (k: number, p: { w?: number; r?: number }) => setEx((all) => all.map((y, i) => (i === k ? { ...y, ...p } : y)));
+  const done = ex.reduce((t, x) => t + x.sets.filter((s) => s.done).length, 0);
+  const total = ex.reduce((t, x) => t + x.sets.length, 0);
+  const elapsed = created != null ? Math.max(0, Math.floor((now + skew - created) / 60000)) : null;
+
+  const finish = async () => {
+    if (!done) return onBack();
+    if (done < total && !(await confirmDialog("Завершить тренировку?", {
+      body: `Записано ${done} из ${total} ${plural(total, "подхода", "подходов", "подходов")}. Веса на следующий раз посчитаются по записанным.`,
+      confirmText: "Завершить", danger: false,
+    }))) return;
+    setFinishing(true);
+    setErr("");
+    try {
+      if (sync === "wait" || busy.current) {
+        while (busy.current) await new Promise((r) => window.setTimeout(r, 150));
+        if (!(await push())) throw new Error("sets");
+      }
+      const minutes = created != null ? Math.max(1, Math.round((Date.now() + skew - created) / 60000)) : null;
+      onFinish(await api.complete(await ensure(), minutes));
+    } catch {
+      setErr("Нет связи: тренировка не завершена. Подходы на экране целы, нажми ещё раз.");
+    } finally {
+      setFinishing(false);
+    }
+  };
+
+  const key = `fx-warm:${plan.template.id}:${plan.date}`;
+  const [wOpen, setWOpen] = useState(!started && plan.warmup.length > 0);
+  const w = useWarm(key, plan.warmup, started, now, () => void ensure().catch(() => setSync("wait")), () => { setWOpen(false); setOpen(0); });
+  const was = useRef(open); // прокрутка — только когда раскрытое сменилось (StrictMode дважды зовёт эффект)
+  useEffect(() => {
+    if (was.current === open) return;
+    was.current = open;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.querySelector(`[data-ex="${wk.open}"]`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  }, [wk.open]);
+    document.querySelector(`[data-ex="${open}"]`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [open]);
+
+  const todayDone = plan.last?.date === plan.date;
+  const notes = [
+    todayDone ? { t: "Сегодня тренировка уже была", p: "Программа: не два дня подряд. Ниже следующая по кругу, если всё же нужно." }
+      : plan.too_soon ? { t: "Вчера была тренировка", p: "Программа просит день отдыха между тренировками." } : null,
+    plan.factor_why ? { t: "После перерыва", p: plan.factor_why } : null,
+  ].filter(Boolean) as { t: string; p: string }[];
+
   return (
     <Screen>
-      <Head title={WORKOUT.title} sub={WORKOUT.block} />
+      <Head title={plan.template.name} sub={plan.block?.label ?? "вне блоков программы"} onBack={onBack} />
+      {notes.length > 0 && (
+        <section className="fx-in fx-why fx-e" style={step(0)}>
+          {notes.map((n) => <Fragment key={n.t}><div className="fx-lbl0">{n.t}</div><p>{n.p}</p></Fragment>)}
+          {todayDone && <button className="fx-link" onClick={onSummary}>Открыть итог</button>}
+        </section>
+      )}
       <div className="fx-list">
-        {wOpen && wk.open < 0
-          ? <WarmStep w={w} onClose={() => setWOpen(false)} first={wk.list[0]} />
-          : <WarmRow w={w} k={1} onOpen={() => { setWOpen(true); wk.setOpen(-1); }} />}
-        {wk.list.map((e, k) => {
-          const x = wk.ex[k], n = x.sets.filter((s) => s.done).length, all = n === x.sets.length;
-          const cur = x.sets.findIndex((s) => !s.done), u = load(e);
-          return k === wk.open ? (
-            <Fragment key={e.code}>
+        {plan.warmup.length > 0 && list.length > 0 && (wOpen && open < 0
+          ? <WarmCard w={w} onClose={() => setWOpen(false)} first={list[0]} />
+          : <WarmRow w={w} k={1} onOpen={() => { setWOpen(true); setOpen(-1); }} />)}
+        {list.map((e, k) => {
+          const x = ex[k], n = x.sets.filter((s) => s.done).length, all = n === x.sets.length;
+          const cur = x.sets.findIndex((s) => !s.done), goal = target(e);
+          const head = `${scheme(e)}${goal ? ` · цель ${goal}` : ""}`;
+          const how = [e.note, e.why].filter(Boolean).join(" · ");
+          return k === open ? (
+            <Fragment key={e.te_id}>
               <section data-ex={k} className="aura-glass fx-card fx-acc fx-e" style={step(2 + Math.min(k, 4))}>
-                <button className="fx-acc-h" onClick={() => wk.setOpen(-1)} aria-expanded="true">
+                <button className="fx-acc-h" onClick={() => setOpen(-1)} aria-expanded="true">
                   <span className={`fx-code${all ? "" : " on"}`}>{e.code}</span>
-                  <span className="fx-dim">{e.scheme} · цель {e.target}</span>
+                  <span className="fx-dim">{head}</span>
                   <i className="fx-acc-c up"><Icon n="chev" size={16} /></i>
                 </button>
                 <h2 className="fx-title">{e.name}</h2>
-                <SetChips sets={x.sets} cur={cur} fresh={wk.fresh[0] === k ? wk.fresh[1] : -1} cols={Math.max(x.sets.length, 3)} />
+                {how && <p className="fx-whow">{how}</p>}
+                <SetChips sets={x.sets} cur={cur} fresh={fresh[0] === k ? fresh[1] : -1} cols={Math.max(x.sets.length, 3)} />
                 {all ? (
-                  <div className="fx-faint">Все подходы записаны: {x.sets.length}{e.note ? ` · ${e.note}` : ""}</div>
+                  <div className="fx-faint">Все подходы записаны: {x.sets.length}</div>
                 ) : (
                   <>
-                    <div className="fx-steps" style={u.d ? undefined : { gridTemplateColumns: "1fr" }}>
-                      {u.d > 0 && <Stepper label="Вес" value={x.w} unit={u.unit} step={u.d} onChange={(w) => wk.patch(k, { w })} />}
-                      <Stepper label="Повторы" value={x.r} unit="повт." step={1} onChange={(r) => wk.patch(k, { r })} />
+                    <div className="fx-steps" style={weighted(e) ? undefined : { gridTemplateColumns: "1fr" }}>
+                      {weighted(e) && <Stepper label="Вес" value={x.w} unit={e.unit} step={e.step} onChange={(v) => patch(k, { w: v })} />}
+                      <Stepper label="Повторы" value={x.r} unit="повт." step={1} min={1} onChange={(v) => patch(k, { r: v })} />
                     </div>
-                    {e.code.startsWith("A") ? (
-                      <SpeedAsk n={cur + 1} onLog={(s) => wk.log(k, null, s)} />
+                    {e.role === "power" ? (
+                      <SpeedAsk n={cur + 1} onLog={(s) => log(k, null, s)} />
                     ) : (
                       <>
                         <div className="fx-ask">Сделал подход {cur + 1}? Нажми, сколько ещё мог: это запишет подход и включит отдых</div>
-                        <Reserve onLog={(rir) => wk.log(k, rir)} tall />
+                        <Reserve onLog={(rir) => log(k, rir)} tall />
                       </>
                     )}
                   </>
                 )}
               </section>
               <div className="ah2-bento fx-bento fx-e" style={step(3 + Math.min(k, 4))}>
-                <RestTile wk={wk} />
+                <RestTile rest={shown} idle={e.rest_s} left={left} onSkip={() => setSkipped(true)} />
                 <div className="aura-glass ah2-tile">
                   <div className="ah2-lbl">Подходы</div>
-                  <div className="ah2-frac num">{wk.done}<small> / {wk.total}</small></div>
-                  <div className="ah2-sub">{wk.elapsed} мин идёт</div>
-                  <div className="fx-bar fx-tile-bar"><i style={{ width: `${(wk.done / wk.total) * 100}%` }} /></div>
+                  <div className="ah2-frac num">{done}<small> / {total}</small></div>
+                  <div className="ah2-sub">{elapsed != null ? `${elapsed} мин идёт` : "начнётся с разминки"}</div>
+                  <div className="fx-bar fx-tile-bar"><i style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
                 </div>
               </div>
+              {sync === "wait" && <div className="fx-faint fx-warn fx-sync" role="status">Нет связи: подходы записаны здесь и уйдут на сервер, когда она вернётся</div>}
             </Fragment>
           ) : (
-            <button key={e.code} data-ex={k} className={`fx-row fx-acc-r fx-e${all ? " done" : ""}`} style={step(2 + Math.min(k, 4))}
-              onClick={() => wk.setOpen(k)} aria-expanded="false">
+            <button key={e.te_id} data-ex={k} className={`fx-row fx-acc-r fx-e${all ? " done" : ""}`} style={step(2 + Math.min(k, 4))}
+              onClick={() => setOpen(k)} aria-expanded="false">
               {all ? <i className="fx-tick lg"><Icon n="check" size={15} /></i> : <span className={`fx-code${n ? " on" : ""}`}>{e.code}</span>}
               <span className="fx-row-t">
                 <span className="fx-row-n">{e.name}</span>
-                <span className="fx-faint">{e.scheme} · {e.target}{e.note ? ` · ${e.note}` : ""}</span>
+                <span className="fx-faint">{scheme(e)}{goal ? ` · ${goal}` : ""}{e.note ? ` · ${e.note}` : ""}</span>
               </span>
               <span className="fx-faint num">{n ? `${n}/${x.sets.length}` : ""}</span>
               <i className="fx-acc-c"><Icon n="chev" size={16} /></i>
             </button>
           );
         })}
+        {open < 0 && sync === "wait" && <div className="fx-faint fx-warn fx-sync" role="status">Нет связи: отметки уйдут на сервер, когда она вернётся</div>}
+        {err && <div className="fx-faint fx-warn fx-sync" role="alert">{err}</div>}
       </div>
-      <Dock />
+      <div className="fx-dock">
+        <button className={`fx-pill${done && done === total ? "" : " ghost"}`} onClick={() => void finish()} disabled={finishing}>
+          {finishing ? "Завершаю" : done ? "Завершить тренировку" : "Закрыть"}
+        </button>
+      </div>
     </Screen>
   );
 }
 
-export function WorkoutRun({ v, phase }: { v: 1 | 2 | 3 | 4; phase?: Phase }) {
-  return v === 4 ? <V4 phase={phase} /> : v === 2 ? <V2 /> : v === 3 ? <V3 /> : <V1 />;
+type View =
+  | { kind: "load" } | { kind: "net" } | { kind: "none" }
+  | { kind: "run"; plan: DayPlan; session: Session | null }
+  | { kind: "sum"; session: Session };
+
+/** «Тренировки» цели: план дня с сервера → тренировка → «Завершить» → итог с письмом AURA. */
+export function WorkoutRun({ api, onBack }: { api: FitApi; onBack: () => void }) {
+  const [v, setV] = useState<View>({ kind: "load" });
+  const load = useCallback(async () => {
+    setV({ kind: "load" });
+    try {
+      const plan = await api.next(clientToday());
+      if (!plan) return setV({ kind: "none" });
+      const session = plan.session_id ? await api.session(plan.session_id) : null;
+      setV({ kind: "run", plan, session });
+    } catch {
+      setV({ kind: "net" });
+    }
+  }, [api]);
+  useEffect(() => { void load(); }, [load]);
+
+  const today = async (date: string) => {
+    try {
+      const s = (await api.sessions()).find((x) => x.completed && x.date === date);
+      if (s) setV({ kind: "sum", session: s });
+    } catch { /* нет связи — остаёмся на плане */ }
+  };
+
+  if (v.kind === "load") return <Status title="Тренировка" kind="load" onBack={onBack} />;
+  if (v.kind === "net") {
+    return <Status title="Тренировка" kind="net" text="План тренировки не загрузился. Проверь интернет и повтори." onRetry={() => void load()} onBack={onBack} />;
+  }
+  if (v.kind === "none") {
+    return <Status title="Тренировка" kind="empty" head="Программы нет" text="У цели нет тренировок программы. Программу ставит тренер AURA." onBack={onBack} />;
+  }
+  if (v.kind === "sum") return <WorkoutSummary api={api} session={v.session} onDone={onBack} />;
+  return <Run api={api} plan={v.plan} session={v.session} onBack={onBack}
+    onFinish={(s) => setV({ kind: "sum", session: s })} onSummary={() => void today(v.plan.date)} />;
 }
