@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 from datetime import date, datetime, time
 from typing import Literal
 
@@ -487,6 +488,13 @@ class TemplateExerciseOut(BaseModel):
     rep_low: int
     rep_high: int
     coach_target_weight: float | None = None
+    code: str | None = None
+    role: str | None = None
+    load: str | None = None
+    step: float | None = None
+    by_block: dict | None = None
+    misses: int = 0
+    drops: int = 0
     model_config = {"from_attributes": True}
 
 
@@ -508,10 +516,12 @@ class SetIn(BaseModel):
     is_warmup: bool = False
     done: bool = False
     note: str | None = None
+    speed: Literal["fast", "slow"] | None = None  # взрыв: «быстро / просела»
 
 
 class SetOut(SetIn):
     id: int
+    done_at: datetime | None = None
     model_config = {"from_attributes": True}
 
 
@@ -532,7 +542,27 @@ class WorkoutSessionOut(BaseModel):
     duration_minutes: int | None = None
     completed: bool
     sets: list[SetOut] = []
+    # программа 18.10: план дня, изменения от кода по «Завершить», отдых от нажатия
+    plan: dict | None = None
+    changes: dict | None = None
+    factor: float | None = None
+    completed_at: datetime | None = None
+    auto_closed: bool = False
+    noted_at: datetime | None = None
+    rest: dict | None = None
+    server_now: datetime | None = None
     model_config = {"from_attributes": True}
+
+
+class WorkoutStartIn(BaseModel):
+    date: dt.date | None = None  # по умолчанию — сегодня по Праге
+    template_id: int | None = None  # по умолчанию — следующая по кругу A → B → C
+
+
+class WorkoutLetterIn(BaseModel):
+    """Письмо AURA после тренировки (Mac, подписка)."""
+    text: str = Field(min_length=1, max_length=6000)
+    by: str = "aura"
 
 
 class WorkoutCompleteIn(BaseModel):

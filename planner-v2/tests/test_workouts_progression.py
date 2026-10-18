@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from planner.services.workouts import epley_1rm, is_pr, suggest_progression
+from planner.services.workouts import epley_1rm, is_pr
 
 
 def test_workout_tables_created(db_engine):
@@ -19,30 +19,7 @@ def test_epley_1rm():
     assert round(epley_1rm(75, 8), 1) == 95.0
 
 
-def test_progression_up():
-    sets = [{"weight": 50, "reps": 12, "rpe": 7}, {"weight": 50, "reps": 12, "rpe": 8}]
-    out = suggest_progression(sets, 8, 12)
-    assert out["action"] == "up" and out["delta"] >= 2.5
-
-
-def test_progression_hold_high_rpe():
-    sets = [{"weight": 50, "reps": 12, "rpe": 10}, {"weight": 50, "reps": 12, "rpe": 10}]
-    assert suggest_progression(sets, 8, 12)["action"] == "hold"
-
-
-def test_progression_hold_below_top():
-    sets = [{"weight": 50, "reps": 9, "rpe": 8}, {"weight": 50, "reps": 8, "rpe": 8}]
-    assert suggest_progression(sets, 8, 12)["action"] == "hold"
-
-
-def test_progression_down():
-    sets = [{"weight": 50, "reps": 6, "rpe": 10}, {"weight": 50, "reps": 5, "rpe": 10}]
-    assert suggest_progression(sets, 8, 12)["action"] == "down"
-
-
-def test_progression_up_no_rpe():
-    sets = [{"weight": 20, "reps": 15, "rpe": None}] * 3
-    assert suggest_progression(sets, 12, 15)["action"] == "up"
+# прогрессия по программе — tests/test_program.py (тренер кодом, 18.10)
 
 
 def test_is_pr():

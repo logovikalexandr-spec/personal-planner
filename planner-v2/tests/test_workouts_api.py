@@ -41,18 +41,70 @@ def test_workout_api_roundtrip(client):
     assert client.get(f"/api/workouts/{sid}", headers=HDR).status_code == 404
 
 
-def test_complete_schedules_coach(client, monkeypatch):
-    called = {}
+def test_complete_counts_without_ai(client):
+    """«Завершить» — веса считает код сразу; фоновой задачи ИИ нет (решение 18.10)."""
     import planner.api.routes.workouts as wr
 
-    async def fake_analyze(sid):
-        called["sid"] = sid
-
-    monkeypatch.setattr(wr.coach, "analyze_session", fake_analyze)
-    ws = client.post("/api/workouts", json={"project_id": 1, "date": "2026-06-22"}, headers=HDR).json()
+    assert not hasattr(wr.coach, "analyze_session")
+    new = {"project_id": 1, "date": "2026-06-22"}
+    ws = client.post("/api/workouts", json=new, headers=HDR).json()
     r = client.post(f"/api/workouts/{ws['id']}/complete", json={"review_note": "ок"}, headers=HDR)
     assert r.status_code == 200, r.text
-    assert called.get("sid") == ws["id"]
+    body = r.json()
+    assert body["completed"] is True and body["changes"] == {"items": [], "records": []}
+    assert body["server_now"] and body["rest"] is None
+
+
+@pytest.mark.asyncio
+async def test_program_api_flow(client, db_session, monkeypatch):
+    from tests.test_program import build
+
+    ex, _, _ = await build(db_session)
+    sq = ex["Приседания со штангой"].id
+    sent = []
+
+    async def fake_push(text):
+        sent.append(text)
+
+    import planner.services.coach as coach
+    monkeypatch.setattr(coach, "notify_owner", fake_push)
+
+    nxt = client.get("/api/projects/1/workouts/next", params={"on": "2026-10-19"}, headers=HDR)
+    assert nxt.status_code == 200, nxt.text
+    assert nxt.json()["template"]["name"] == "Низ · Сила (A)"
+    r = client.post("/api/projects/1/workouts/start", json={"date": "2026-10-19"}, headers=HDR)
+    assert r.status_code == 201, r.text
+    sid = r.json()["id"]
+    assert r.json()["plan"]["block"]["num"] == 1 and r.json()["rest"] is None
+    again = client.post("/api/projects/1/workouts/start", json={"date": "2026-10-19"}, headers=HDR)
+    assert again.json()["id"] == sid
+    sets = [{"exercise_id": sq, "set_index": i, "weight": 100, "reps": 6, "rpe": 8, "done": True}
+            for i in range(4)]
+    r = client.put(f"/api/workouts/{sid}/sets", json={"sets": sets}, headers=HDR)
+    assert r.status_code == 200, r.text
+    assert r.json()["rest"]["rest_s"] == 180 and r.json()["sets"][0]["done_at"]
+    r = client.post(f"/api/workouts/{sid}/complete", json={"review_note": "легко"}, headers=HDR)
+    assert r.json()["changes"]["items"][0]["to"] == 105
+    q = client.get("/api/workouts/queue", headers=HDR)
+    assert q.status_code == 200, q.text
+    assert set(q.json()["context"]) == {"program", "health", "rules"}
+    assert [i["id"] for i in q.json()["items"]] == [sid]
+    r = client.post(f"/api/workouts/{sid}/letter", json={"text": "**Присед** +5 кг"}, headers=HDR)
+    assert r.status_code == 200, r.text
+    assert r.json()["coach_note"] == "Присед +5 кг" and r.json()["noted_at"]
+    assert sent and sent[0].endswith("Присед +5 кг")
+    dup = client.post(f"/api/workouts/{sid}/letter", json={"text": "ещё"}, headers=HDR)
+    assert dup.status_code == 409
+    missing = client.post("/api/workouts/999/letter", json={"text": "x"}, headers=HDR)
+    assert missing.status_code == 404
+    assert client.get("/api/workouts/queue", headers=HDR).json()["items"] == []
+
+
+def test_next_without_templates_404(client):
+    r = client.get("/api/projects/77/workouts/next", headers=HDR)
+    assert r.status_code == 404
+    r = client.post("/api/projects/77/workouts/start", json={}, headers=HDR)
+    assert r.status_code == 404
 
 
 @pytest.mark.asyncio

@@ -355,6 +355,21 @@ class TemplateExercise(Base):
     rep_high: Mapped[int] = mapped_column(Integer, default=12)
     # Q7: тренер сам ставит целевой вес на след. сессию; откат = NULL
     coach_target_weight: Mapped[float | None] = mapped_column(Float, default=None)
+    # программа 18.10 (тренер/программа.md, services/program.py): место в тренировке и правило
+    # прогрессии. NULL — шаблон вне программы: правила массы (C), шаг 2,5 кг.
+    # code: W разминка · A1 · B1 · C1 · D1; role: warmup|power|strength|mass|core;
+    # load: kg|added|body|cm|none; step — шаг веса (кг) или высоты (см);
+    # by_block — схема по блокам {"1": {"sets","lo","hi","note"?}};
+    # misses — тренировок подряд с недобором; drops — снижений −5 % с последнего роста;
+    # target_block — блок, к которому относится вес.
+    code: Mapped[str | None] = mapped_column(String(4), default=None)
+    role: Mapped[str | None] = mapped_column(String(10), default=None)
+    load: Mapped[str | None] = mapped_column(String(6), default=None)
+    step: Mapped[float | None] = mapped_column(Float, default=None)
+    by_block: Mapped[dict | None] = mapped_column(JSON, default=None)
+    misses: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    drops: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    target_block: Mapped[int | None] = mapped_column(Integer, default=None)
 
     template: Mapped[WorkoutTemplate] = relationship(back_populates="exercises")
 
@@ -376,6 +391,14 @@ class WorkoutSession(Base):
     duration_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # программа 18.10: план дня (снимок назначенного), что код поменял по «Завершить»,
+    # поправка на перерыв; noted_at — когда пришло письмо AURA
+    plan: Mapped[dict | None] = mapped_column(JSON, default=None)
+    changes: Mapped[dict | None] = mapped_column(JSON, default=None)  # {"items", "records"}
+    factor: Mapped[float | None] = mapped_column(Float, default=None)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    auto_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    noted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
     sets: Mapped[list[SetLog]] = relationship(
         back_populates="session", cascade="all, delete-orphan", lazy="selectin",
@@ -397,8 +420,27 @@ class SetLog(Base):
     done: Mapped[bool] = mapped_column(Boolean, default=False)
     note: Mapped[str | None] = mapped_column(String(300), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # done_at — когда отмечен подход (отдых считается отсюда); speed — взрыв: fast | slow
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    speed: Mapped[str | None] = mapped_column(String(4), default=None)
 
     session: Mapped[WorkoutSession] = relationship(back_populates="sets")
+
+
+class TrainingBlock(Base):
+    """Блок программы по датам: block (тренировочный) · deload (разгрузка) · test (тест силы).
+    num — номер блока; разгрузка и тест берут схему своего блока. rir_min — запас в основном (B)."""
+    __tablename__ = "training_block"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"))
+    num: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(8), default="block")
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    rir_min: Mapped[int | None] = mapped_column(Integer, default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 # ── Питание (скелет v1: зеркало workout — цель/шаблон-день/лог-день) ──────────
