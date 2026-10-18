@@ -4,7 +4,10 @@
 
 export type Dir = "up" | "hold" | "down";
 
-export type SetRow = { w: number; r: number; rir: number | null; done: boolean };
+export type Speed = "fast" | "slow";
+
+/** Подход; speed — у взрыва (A) вместо запаса: «быстро / просела» (API: speed fast | slow). */
+export type SetRow = { w: number; r: number; rir: number | null; done: boolean; speed?: Speed };
 
 export type Exercise = {
   code: string;
@@ -47,6 +50,15 @@ export const WORKOUT = {
     { code: "D2", name: "Паллоф-пресс", short: "Паллоф", scheme: "3 × 10", target: "15 кг", state: "next" },
   ] as Exercise[],
 };
+
+/** Разминка программы, 10 мин (services/program.py WARMUP; тренер/программа.md «Устройство каждой тренировки»): шаги с
+ *  минутами идут по таймеру, остальные отмечаются нажатием. У шаблона A своей разминки, кроме дыхания, нет. */
+export const WARMUP: { name: string; short: string; how: string; min: number | null }[] = [
+  { name: "Дыхание 90/90", short: "90/90", how: "лёжа, голени на скамье: вдох носом в живот и нижние рёбра, полный выдох ртом 6–8 с; 6–8 циклов", min: 3 },
+  { name: "Скакалка или велотренажёр", short: "Скакалка", how: "без усталости", min: 5 },
+  { name: "Мобилизация бёдер и грудного отдела", short: "Мобилизация", how: "", min: null },
+  { name: "Прыжки с нарастанием", short: "Прыжки", how: "2 подхода", min: null },
+];
 
 /** «Сколько ещё мог?» — запас повторов; нажатие записывает подход (RPE: 3+ → 7, 2 → 8, 1 → 9, отказ → 10). */
 export const RESERVE = [
