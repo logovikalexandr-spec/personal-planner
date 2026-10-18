@@ -90,3 +90,22 @@
 Не сделано: `planner-v2-phase0` не обновлена. В основном дереве лежат чужие незакоммиченные правки `memory/*.md`
 (сессия «Набор массы»), а ветка меняет `memory/project-state.md`. Пока `feat/aura-fitness` не влита, следующая
 выкладка из `phase0` откатит тренера и питание.
+
+## Вторая выкладка — главные «Тренировок» и «Питания», 18.10, ~00:15, по «да» владельца
+
+Дефект первой выкладки: в облике AURA кнопки цели вели мимо главных страниц `WorkoutLog` и `Nutrition`. Исправлено
+в `5c4f1ef`. Миграций нет.
+
+- Перед выкладкой: `free -m` — 775 МБ доступно. Дамп `/root/backups/planner-before-mainpages-20261018.dump`,
+  144 865 байт, 24 таблицы с данными. Тег отката `planner-app:rollback-before-mainpages` = `2ed6845fed39`.
+- Образ `planner-app:latest` = `328c8f36ba83`, собран из `/root/planner-hotfix-mainpages-20261018/`. Внутри `src/`,
+  `alembic/` и `dist/` из `git archive 5c4f1ef`; `_mock` нет.
+- `planner-api`, `planner-bot`, `planner-reminders` пересозданы. Снаружи health 200, отдаётся `index-BOpho5Lb.js` /
+  `index-DjawOC6k.css`. В логах ошибок 0, конфликтов бота 0.
+- Выбор тренировки на prod проверен сервисом в контейнере, без записи: на 19.10 без выбора → A, 8 → A, 9 → B,
+  10 → C; блок 1 «База» · неделя 1.
+- Экраны — на копии prod: WebKit 390×844, ошибок 0. Снимки — `~/alex-brain/runtime/runs/fitness-mainpages-20261018/`.
+- Меню 19–25.10 внесено отдельно: `meal_log` #172–206, 35 приёмов. Откат — удалить эти id.
+
+Откат образа: `docker tag planner-app:rollback-before-mainpages planner-app:latest`, затем `up -d --force-recreate`
+трёх сервисов. Каталог и команда — как выше.
