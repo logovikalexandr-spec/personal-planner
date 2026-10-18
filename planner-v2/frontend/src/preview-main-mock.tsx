@@ -8,8 +8,8 @@ import { Nutrition } from "./components/Nutrition";
 import { WorkoutLog, type WorkoutApi, type WSession, type WTemplate } from "./components/WorkoutLog";
 import { applySkinFromUrl } from "./lib/skin";
 
-// Стенд главных «Тренировок» и «Питания» (варианты 19.10): живые WorkoutLog и Nutrition в оверлее «Целей» на мок-данных
-// (компонент = мокап). /app/preview-main-mock.html?skin=2&main=1|2|3&page=workouts|food[&state=empty]
+// Стенд главных «Тренировок» и «Питания» (выбор 19.10: вид 2 и вид 3): живые WorkoutLog и Nutrition в оверлее «Целей» на
+// мок-данных (компонент = мокап). /app/preview-main-mock.html?skin=2&page=workouts|food[&state=empty]
 // Даты — от «сегодня» стенда: тренировки и меню недели раскладываются от её понедельника. state=empty — ничего не
 // отмечено и истории нет.
 applySkinFromUrl();
@@ -63,31 +63,50 @@ const workoutApi: WorkoutApi = {
   completeSession: async () => ({ coach_note: "" }),
 };
 
-/* ── питание: меню тренера на 3 250 ккал; пн — всё съедено, вт — без последнего, сегодня — три первых ── */
+/* ── питание: меню тренера на 3 250 ккал; пн — всё съедено, вт — без последнего, сегодня — три первых: завтрак и обед
+   сняты на фото (обед ждёт проверки граммов), перекус отмечен по плану ── */
 const target = { kcal: 3250, protein: 185, fat: 80, carb: 445 };
-const MENU: [string, string, number, number, number, number][] = [
-  ["08:00", "Завтрак", 650, 35, 18, 85],
-  ["11:00", "Перекус", 400, 25, 12, 48],
-  ["14:00", "Обед", 750, 45, 20, 95],
-  ["17:00", "Гейнер", 700, 40, 10, 112],
-  ["20:00", "Ужин", 500, 30, 14, 62],
-  ["22:00", "Перед сном", 250, 10, 6, 43],
+const MENU: [string, string, string, number, number, number, number][] = [
+  ["08:00", "Завтрак", "Овсянка с бананом", 650, 35, 18, 85],
+  ["11:00", "Перекус", "Творог с мёдом", 400, 25, 12, 48],
+  ["14:00", "Обед", "Паста с тунцом", 750, 45, 20, 95],
+  ["17:00", "Гейнер", "Гейнер на молоке", 700, 40, 10, 112],
+  ["20:00", "Ужин", "Чили с рисом", 500, 30, 14, 62],
+  ["22:00", "Перед сном", "Скир с ягодами", 250, 10, 6, 43],
 ];
+// снимки сегодняшнего дня: к какому приёму плана, что увидела AURA, проверено ли
+const SHOTS: [number, string, string, number, number, number, number, boolean, string][] = [
+  [0, "08:12", "Овсянка на ночь с бананом и черникой", 820, 42, 24, 110, true, "oats.jpg"],
+  [2, "14:05", "Паста с тунцом в томате", 795, 54, 20, 98, false, "pasta.jpg"],
+];
+const PHOTO: Record<number, string> = {};
 const today = isoOf(now);
 function doneCount(iso: string): number {
   if (empty || iso > today) return 0;
   if (iso === today) return 3;
   return iso === shift(1) ? 5 : 6;
 }
+// ответ /nutrition/day — как у сервера (поля плана и фото экран дня читает и на главной)
+const meal = (o: Record<string, unknown>) => ({
+  items: [], source: "plan", has_photo: false, taken_at: null, plan_id: null, extra: false, checked: false,
+  seen_at: null, seen_by: null, closed: false, created_at: null, ...o,
+});
 function dayOf(iso: string): NDay {
   const n = doneCount(iso);
-  return {
-    date: iso, target,
-    meals: MENU.map(([time, name, kcal, protein, fat, carb], i) => ({
-      id: Number(iso.replace(/-/g, "")) * 10 + i, order_index: i, time, name, status: i < n ? "done" : "planned",
-      kcal, protein, fat, carb, items: [],
-    })),
-  };
+  const base = Number(iso.replace(/-/g, "")) * 10;
+  const shots = iso === today && !empty ? SHOTS : [];
+  const plan = MENU.map(([time, slot, dish, kcal, protein, fat, carb], i) => meal({
+    id: base + i, order_index: i, time, name: slot, slot, dish, kcal, protein, fat, carb,
+    status: i < n && !shots.some((x) => x[0] === i) ? "done" : "planned", closed: shots.some((x) => x[0] === i),
+  }));
+  const photos = shots.map(([at, time, name, kcal, protein, fat, carb, checked, file], j) => {
+    PHOTO[base + 7 + j] = file;
+    return meal({
+      id: base + 7 + j, order_index: 10 + j, time, name, slot: "", dish: "", kcal, protein, fat, carb, status: "done",
+      source: "photo", has_photo: true, plan_id: base + at, checked, taken_at: `${iso}T${time}:00`,
+    });
+  });
+  return { date: iso, target, meals: [...plan, ...photos] as unknown as NDay["meals"] };
 }
 function weekOf(mon: string): NWeekDay[] {
   const m = new Date(mon + "T00:00:00");
@@ -106,6 +125,8 @@ window.fetch = async (input, init) => {
   if (day) return json(dayOf(day[1]));
   const week = url.match(/\/nutrition\/week\/(\d{4}-\d{2}-\d{2})/);
   if (week) return json(weekOf(week[1]));
+  const photo = url.match(/\/api\/meals\/(\d+)\/photo/);
+  if (photo && PHOTO[Number(photo[1])]) return realFetch(`/app/_mock/food/${PHOTO[Number(photo[1])]}`);
   return realFetch(input, init);
 };
 

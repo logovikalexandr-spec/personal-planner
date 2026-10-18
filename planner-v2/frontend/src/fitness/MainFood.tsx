@@ -1,16 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { NDay, NMeal, NWeekDay } from "../api";
-import type { MainVariant } from "../lib/skin";
-import { Camera, type Shot } from "./FoodDay";
-import { plural } from "./logic";
-import { Head, Icon, Obj, Ring, Screen, fmt, step } from "./ui";
+import type { Day, FitApi } from "./api";
+import { Camera, MealRow, PhotoCard, PlanSlot, type Shot } from "./FoodDay";
+import { dayCards, plural } from "./logic";
+import { Head, Ring, Screen, fmt, step } from "./ui";
 
 // Главная «Питания» в облике AURA (Александр 18.10: «где меню которое мы составили … А в трекере калорий тоже недельное
-// расписание»). Три вида на выбор номером — ?main=1|2|3 (стенд preview-main-mock):
-// 1 «Кольцо дня» — съеденное кольцом с БЖУ, карточка «Сними тарелку», меню дня, неделя кольцами;
-// 2 «Бенто» — плитки «Сегодня» и белок/углеводы/жиры, «Сними тарелку», меню дня, неделя столбиками;
-// 3 «Лента дней» — дни недели лентой, выбранный день кольцом и его меню (сегодня — с «Сними тарелку»); неделя — плитками.
-// «Сними тарелку» — карточка экрана дня (выбор 18.10 «Сборка»), снимок уходит туда же и отправляется там.
+// расписание»; выбор 19.10 — вид 3 «Лента дней» «с большими карточками завтрак и бла бла как делали», виды 1 и 2 — в
+// git a383ffa): дни недели лентой, выбранный день кольцом с БЖУ; сегодня — «Сними тарелку» экрана дня (выбор 18.10
+// «Сборка»), снимок уходит туда же; меню дня — карточками экрана дня: съеденное фото или строкой, дальше — «по плану»
+// (сегодня — со своей камерой). Неделя — плитками дней (стенд preview-main-mock).
 // Съедено — только отмеченные приёмы (как считает сервер); прошедший день без отметок — «нет данных», будущий — по плану.
 
 const WD = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
@@ -29,20 +28,20 @@ const sumDone = (ms: NMeal[]): Tot => ms.filter((m) => m.status === "done").redu
   { kcal: 0, protein: 0, fat: 0, carb: 0 });
 const sumAll = (ms: NMeal[]): Tot => sumDone(ms.map((m) => ({ ...m, status: "done" })));
 const MACRO = [
-  { k: "protein", word: "Белок", cls: "p" },
-  { k: "carb", word: "Углеводы", cls: "c" },
-  { k: "fat", word: "Жиры", cls: "f" },
+  { k: "protein", word: "Белок" },
+  { k: "carb", word: "Углеводы" },
+  { k: "fat", word: "Жиры" },
 ] as const;
 const mealsN = (n: number) => `${n} ${plural(n, "приём", "приёма", "приёмов")}`;
 
 type Kind = "now" | "plan" | "done" | "miss";
 type Props = {
-  variant: MainVariant; goalName: string; today: string; monday: string; day: NDay; week: NWeekDay[];
+  api: FitApi; goalName: string; today: string; monday: string; day: NDay; week: NWeekDay[];
   view: "over" | "week"; onView: (v: "over" | "week") => void; onBack: () => void; onOpenDay: (iso: string, shot?: Shot) => void;
   onTarget: () => void; loadDay: (iso: string) => Promise<NDay>; children?: ReactNode;
 };
 
-/** Неделя — общая для трёх видов. */
+/** Неделя: дни, что с каждым (сделано, сегодня, план, пропуск), средняя за записанные. */
 function weekOf(p: Props) {
   const days = Array.from({ length: 7 }, (_, i) => add(p.monday, i));
   const by = new Map(p.week.map((w) => [w.date, w]));
@@ -64,12 +63,10 @@ export function MainFood(p: Props) {
   useEffect(() => { document.querySelector(".wl-overlay")?.scrollTo(0, 0); }, [p.view]);
   return (
     <>
-      <Screen key={p.view} className={`fx-main fx-mf${p.variant}`}>
+      <Screen key={p.view} className="fx-main fx-mf">
         <Head title={week ? "Неделя" : "Питание"} sub={week ? w.range : p.goalName} onBack={week ? () => p.onView("over") : p.onBack}
           onMore={week ? undefined : p.onTarget} more="gear" moreLabel="Цель питания" />
-        {week
-          ? (p.variant === "3" ? <Week3 p={p} w={w} /> : <WeekRows p={p} w={w} chart={p.variant === "2"} />)
-          : p.variant === "1" ? <V1 p={p} w={w} /> : p.variant === "2" ? <V2 p={p} w={w} /> : <V3 p={p} w={w} />}
+        {week ? <WeekTiles p={p} w={w} /> : <Body p={p} w={w} />}
       </Screen>
       {p.children}
     </>
@@ -92,199 +89,27 @@ function Snap({ p, i }: { p: Props; i: number }) {
   return <Camera i={i} busy={false} onShot={(file, at) => p.onOpenDay(p.today, { file, at })} />;
 }
 
-/** Меню дня строками: время, приём, БЖУ, ккал, отметка. Сегодня — следующий по плану обведён, дальше — бледнее. */
-function Menu({ meals, when, from, onOpen }: { meals: NMeal[]; when: Kind; from: number; onOpen: () => void }) {
-  if (!meals.length) return <p className="fx-empty fx-dim">Меню на этот день пока нет: его составляет тренер AURA вместе с планом питания.</p>;
-  const next = when === "now" ? meals.find((m) => m.status !== "done") : undefined;
-  return (
-    <div className="fx-list">
-      {meals.map((m, i) => {
-        const done = m.status === "done";
-        const cls = done ? " ok" : m === next ? " next" : when === "plan" ? "" : " plan";
-        return (
-          <button key={m.id} className={"fx-row fx-tap fx-menu fx-e" + cls} style={step(from + i)} onClick={onOpen}>
-            <span className="fx-mt num">{m.time ?? ""}</span>
-            <span className="fx-row-t">
-              <span className="fx-row-n">{m.name}</span>
-              <span className="fx-faint num">Б {fmt(m.protein)} · У {fmt(m.carb)} · Ж {fmt(m.fat)}</span>
-            </span>
-            <span className="fx-meal-k num">{fmt(m.kcal)}<small> ккал</small></span>
-            {done ? <span className="fx-tick"><Icon n="check" size={14} /></span> : <span className="fx-tick o" />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Неделя столбиками: высота — % нормы (пунктир — 100 %), сегодня — ember, будущее — пустой пунктир. */
-function WeekBars({ p, w, i, big }: Part & { i: number; big?: boolean }) {
-  const inner = (
-    <>
-      <span className="fx-wkc-h">
-        <span className="fx-row-n">{big ? "Калории по дням" : w.range}</span>
-        <span className="fx-dim num">{w.rec.length} из 7 дней</span>
-      </span>
-      <span className={"fx-bars" + (big ? " lg" : "")}>
-        {w.days.map((d) => {
-          const x = w.by.get(d), k = w.kind(d), pc = x ? pctOf(x.kcal, w.t.kcal) : 0;
-          return (
-            <span key={d} className={"fx-bc " + k}>
-              {big && <em className="num">{k === "plan" ? "" : `${pc}%`}</em>}
-              <span className="fx-bc-c"><i style={{ height: `${k === "plan" ? 0 : Math.min(120, pc) / 1.2}%` }} /></span>
-              <span className="fx-bc-d">{WD[at(d).getDay()]}</span>
-            </span>
-          );
-        })}
-      </span>
-      {big
-        ? <span className="fx-faint num">В среднем {fmt(w.avg)} ккал · {pctOf(w.avg, w.t.kcal)}% нормы</span>
-        : <span className="fx-wkc-f">Все дни недели <Icon n="chev" size={14} /></span>}
-    </>
-  );
-  return big
-    ? <section className="aura-glass fx-card fx-wkc fx-e" style={step(i)}>{inner}</section>
-    : <button className="aura-glass fx-card fx-tap fx-wkc fx-e" style={step(i)} onClick={() => p.onView("week")}>{inner}</button>;
-}
-
-/** Неделя строками (виды 1 и 2): кольцо % нормы, день, съедено и БЖУ. */
-function WeekRows({ p, w, chart }: Part & { chart: boolean }) {
+/** Меню дня карточками экрана дня: съеденное — фото с подписью или строкой, дальше — «по плану»; сегодня у плана своя
+ *  камера (снимок встанет к этому приёму). Нажатие на фото — экран дня с разбором. */
+function Meals({ p, d, iso, now, from }: { p: Props; d: NDay; iso: string; now: boolean; from: number }) {
+  // тот же ответ сервера (/nutrition/day), что у экрана дня: поля плана и фото в типе главной просто не описаны
+  const { eaten, plan } = dayCards(d as unknown as Day);
+  if (!eaten.length && !plan.length) return <p className="fx-empty fx-dim">Меню на этот день пока нет: его составляет тренер AURA вместе с планом питания.</p>;
+  const shoot = (file: File, at: Date, planId: number) => p.onOpenDay(iso, { file, at, planId });
   return (
     <>
-      {chart ? <WeekBars p={p} w={w} i={0} big /> : (
-        <section className="aura-glass fx-card fx-wsum fx-e" style={step(0)}>
-          <div><div className="fx-lbl0">Записано</div><div className="ah2-frac num">{w.rec.length}<small> из 7 дней</small></div></div>
-          <div>
-            <div className="fx-lbl0">В среднем</div>
-            <div className="ah2-frac num">{fmt(w.avg)}<small> ккал</small></div>
-            <div className="fx-faint num">{pctOf(w.avg, w.t.kcal)}% нормы</div>
-          </div>
-        </section>
-      )}
-      <div className="fx-list">
-        {w.days.map((d, i) => {
-          const x = w.by.get(d), k = w.kind(d), pc = x ? pctOf(x.kcal, w.t.kcal) : 0;
-          const sub = k === "plan" ? [`по плану · ${mealsN(x?.total ?? 0)}`]
-            : x && x.done ? [`${fmt(x.kcal)} из ${fmt(w.t.kcal)} ккал`, `Б ${fmt(x.protein)} · У ${fmt(x.carb)} · Ж ${fmt(x.fat)}`]
-              : [k === "now" ? "пока ничего не отмечено" : "нет данных"];
-          return (
-            <button key={d} className={"fx-row fx-tap fx-wrow fx-e " + k} style={step(1 + i)} onClick={() => p.onOpenDay(d)}>
-              <Ring pct={k === "plan" ? 0 : pc} size={44} hole={78}><b className="num">{k === "plan" ? "" : pc}</b></Ring>
-              <span className="fx-row-t">
-                <span className="fx-row-n">{WD_FULL[at(d).getDay()]} · {dm(d)}{k === "now" ? " · сегодня" : ""}</span>
-                {sub.map((s) => <span key={s} className="fx-faint num">{s}</span>)}
-              </span>
-              <span className="fx-chev"><Icon n="chev" size={18} /></span>
-            </button>
-          );
-        })}
-      </div>
+      {eaten.map((c, k) => c.photo || c.state !== "ok"
+        ? <PhotoCard key={c.id} api={p.api} c={c} i={from + Math.min(k, 4)} open={false} onToggle={() => p.onOpenDay(iso)} />
+        : <MealRow key={c.id} api={p.api} c={c} i={from + Math.min(k, 4)} />)}
+      {eaten.length > 0 && plan.length > 0 && <div className="fx-lbl">Дальше по плану</div>}
+      {plan.map((m, k) => <PlanSlot key={m.id} m={m} i={Math.min(from + eaten.length + k, 8)} busy={false} onShot={now ? shoot : undefined} />)}
     </>
   );
 }
 
-/* ── 1 «Кольцо дня» ── */
+/* ── обзор: лента дней, выбранный день, меню ── */
 
-function V1({ p, w }: Part) {
-  const { t, eaten } = w;
-  const leftK = Math.max(0, t.kcal - eaten.kcal), leftP = Math.max(0, t.protein - eaten.protein);
-  return (
-    <>
-      {t.kcal ? (
-        <section className="aura-glass fx-card fx-e" style={step(0)}>
-          <div className="fx-day">
-            <Ring pct={pctOf(eaten.kcal, t.kcal)} size={148} hole={86} label={`Съедено ${eaten.kcal} из ${t.kcal} ккал`}>
-              <div className="fx-ring-c"><b className="num">{fmt(eaten.kcal)}</b><span>из {fmt(t.kcal)} ккал</span></div>
-            </Ring>
-            <div className="fx-macros rings">
-              {MACRO.map((m) => {
-                const v = eaten[m.k], g = t[m.k];
-                return (
-                  <div key={m.k} className="fx-macro">
-                    <Ring pct={pctOf(v, g)} size={44} hole={76}><b className="num">{pctOf(v, g)}</b></Ring>
-                    <div><div className="fx-row-n">{m.word}</div><div className="fx-faint num">{fmt(v)} из {fmt(g)} г</div></div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="fx-sep" />
-          <div className="fx-dim num">{leftK ? `До нормы: ${fmt(leftP)} г белка · ≈ ${fmt(leftK)} ккал` : "Норма дня набрана"}</div>
-        </section>
-      ) : <NoTarget i={0} kcal={eaten.kcal} />}
-      <Snap p={p} i={1} />
-
-      <div className="fx-lbl">Меню на сегодня</div>
-      <Menu meals={p.day.meals} when="now" from={2} onOpen={() => p.onOpenDay(p.today)} />
-
-      <div className="fx-lbl">Неделя</div>
-      <button className="aura-glass fx-card fx-tap fx-wkc fx-e" style={step(8)} onClick={() => p.onView("week")}>
-        <span className="fx-wkc-h"><span className="fx-row-n">{w.range}</span><span className="fx-dim num">{w.rec.length} из 7 дней</span></span>
-        <span className="fx-wk7">
-          {w.days.map((d) => {
-            const x = w.by.get(d), k = w.kind(d), pc = x ? pctOf(x.kcal, t.kcal) : 0;
-            return (
-              <span key={d} className={"fx-wd " + k}>
-                <span>{WD[at(d).getDay()]}</span>
-                <Ring pct={k === "plan" ? 0 : pc} size={38} hole={74}><b className="num">{k === "plan" ? "" : pc}</b></Ring>
-              </span>
-            );
-          })}
-        </span>
-        <span className="fx-wkc-f">Все дни недели <Icon n="chev" size={14} /></span>
-      </button>
-    </>
-  );
-}
-
-/* ── 2 «Бенто» ── */
-
-function V2({ p, w }: Part) {
-  const { t, eaten } = w;
-  const pc = pctOf(eaten.kcal, t.kcal);
-  return (
-    <>
-      {t.kcal ? (
-        <div className="ah2-bento fx-bento">
-          <button className="aura-glass ah2-tile ah2-next fx-wide fx-today fx-e" style={step(0)} onClick={() => p.onOpenDay(p.today)}>
-            <Obj m="day" className="ah2-obj" />
-            <span className="ah2-lbl">Сегодня · {dm(p.today)}</span>
-            <span className="ah2-frac num">{fmt(eaten.kcal)}<small> / {fmt(t.kcal)} ккал</small></span>
-            <span className="fx-bar lg"><i style={{ width: `${Math.min(100, pc)}%` }} /></span>
-            <span className="ah2-sub num">{pc}% · {eaten.kcal < t.kcal ? `осталось ≈ ${fmt(t.kcal - eaten.kcal)} ккал` : "норма набрана"}</span>
-          </button>
-        </div>
-      ) : <NoTarget i={0} kcal={eaten.kcal} />}
-      {t.kcal > 0 && (
-        <div className="fx-tri">
-          {MACRO.map((m, i) => {
-            const v = eaten[m.k], g = t[m.k];
-            return (
-              <div key={m.k} className={`aura-glass ah2-tile fx-mac ${m.cls} fx-e`} style={step(1 + i)}>
-                <span className="ah2-lbl">{m.word}</span>
-                <span className="fx-mac-v num">{fmt(v)}<small>из {fmt(g)} г</small></span>
-                <span className="fx-bar"><i style={{ width: `${Math.min(100, pctOf(v, g))}%` }} /></span>
-                <span className="ah2-sub num">{v < g ? `ещё ${fmt(g - v)} г` : "набрано"}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      <Snap p={p} i={4} />
-
-      <div className="fx-lbl">Меню на сегодня</div>
-      <Menu meals={p.day.meals} when="now" from={5} onOpen={() => p.onOpenDay(p.today)} />
-
-      <div className="fx-lbl">Неделя</div>
-      <WeekBars p={p} w={w} i={11} />
-    </>
-  );
-}
-
-/* ── 3 «Лента дней» ── */
-
-function V3({ p, w }: Part) {
+function Body({ p, w }: Part) {
   const [sel, setSel] = useState(p.today);
   const [got, setGot] = useState<Record<string, NDay>>({});
   const d = sel === p.today ? p.day : got[sel];
@@ -296,7 +121,8 @@ function V3({ p, w }: Part) {
     return () => { on = false; };
   }, [sel, p.today, got, loadDay]);
   const k = w.kind(sel);
-  const word = sel === p.today ? "сегодня" : `${WD[at(sel).getDay()].toLowerCase()} ${dm(sel)}`;
+  const now = sel === p.today;
+  const word = now ? "сегодня" : `${WD[at(sel).getDay()].toLowerCase()} ${dm(sel)}`;
   return (
     <>
       <div className="fx-days7 fx-e" style={step(0)} role="tablist" aria-label="Дни недели">
@@ -313,13 +139,13 @@ function V3({ p, w }: Part) {
         })}
       </div>
       {d ? <Day3 key={"d" + sel} d={d} k={k} /> : <section className="aura-glass fx-card"><div className="fx-skel"><i /><i /><i /></div></section>}
-      {sel === p.today && <Snap p={p} i={2} />}
+      {now && <Snap p={p} i={2} />}
 
       <div className="fx-lbl">Меню · {word}</div>
-      {d && <Menu key={"m" + sel} meals={d.meals} when={k} from={3} onOpen={() => p.onOpenDay(sel)} />}
+      {d && <Meals key={"m" + sel} p={p} d={d} iso={sel} now={now} from={3} />}
 
-      <div className={"fx-dock" + (sel === p.today ? " one" : "")}>
-        {sel !== p.today && <button className="fx-pill" onClick={() => p.onOpenDay(sel)}>Открыть день</button>}
+      <div className={"fx-dock" + (now ? " one" : "")}>
+        {!now && <button className="fx-pill" onClick={() => p.onOpenDay(sel)}>Открыть день</button>}
         <button className="fx-pill ghost" onClick={() => p.onView("week")}>Неделя</button>
       </div>
     </>
@@ -360,7 +186,7 @@ function Day3({ d, k }: { d: NDay; k: Kind }) {
   );
 }
 
-function Week3({ p, w }: Part) {
+function WeekTiles({ p, w }: Part) {
   return (
     <div className="ah2-bento fx-bento">
       {w.days.map((d, i) => {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./workout-log.css";
 import { MainWorkouts } from "../fitness/MainWorkouts";
 import { Status } from "../fitness/ui";
-import { mainVariant } from "../lib/skin";
+import { mainPages } from "../lib/skin";
 
 /* ── Типы (для мокапа локально; при сборке переедут в types.ts) ──────────── */
 export interface WExercise { id: number; name: string; muscle_group: string }
@@ -125,7 +125,7 @@ export function WorkoutLog({ goalId, goalName, onBack, api, onStart, stamp }: {
 
   const toggle = (k: string) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
 
-  const main = mainVariant();
+  const main = mainPages();
   if (!ready) {
     if (main) return <Status title="Тренировки" sub={goalName} onBack={onBack} kind="load" />;
     return <div className="wl"><Header title="Тренировки" sub={goalName} onBack={onBack} />
@@ -149,7 +149,7 @@ export function WorkoutLog({ goalId, goalName, onBack, api, onStart, stamp }: {
 
   if (main) {
     return (
-      <MainWorkouts variant={main} goalName={goalName} templates={templates} sessions={sessions} groups={groups} monday={monNow}
+      <MainWorkouts goalName={goalName} templates={templates} sessions={sessions} groups={groups} monday={monNow}
         range={weekRangeNow()} onBack={onBack} onStart={(t) => (onStart ? onStart(t) : setView({ m: "active", t }))}
         onOpen={(s) => { const t = templates.find((x) => x.name === s.template_name); if (t) setView({ m: "active", t, existing: s }); }} />
     );

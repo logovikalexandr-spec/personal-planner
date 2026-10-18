@@ -92,8 +92,9 @@ function DayRing({ day, i }: { day: Day; i: number }) {
   );
 }
 
-/** Снимок, сделанный на главной «Питания»: уходит сюда и отправляется, как с кнопки этого экрана. */
-export type Shot = { file: File; at: Date };
+/** Снимок, сделанный на главной «Питания»: уходит сюда и отправляется, как с кнопки этого экрана (planId — с карточки
+ *  планового приёма). */
+export type Shot = { file: File; at: Date; planId?: number };
 
 /** Съёмка: рамка видоискателя, белая «Сфотографировать» (единственная белая на экране) и галерея. Камера телефона —
  *  время снимка «сейчас»; из галереи — время файла (по нему сервер ставит фото к приёму плана). Та же карточка — на
@@ -125,8 +126,9 @@ export function Camera({ i, busy, onShot }: { i: number; busy: boolean; onShot: 
   );
 }
 
-/** Плановый приём — пустое место под снимок: время, что по плану, ккал и белок, своя камера (фото встанет сюда). */
-function PlanSlot({ m, i, busy, onShot }: { m: PlanRef; i: number; busy: boolean; onShot: (f: File, at: Date, planId: number) => void }) {
+/** Плановый приём — пустое место под снимок: время, что по плану, ккал и белок, своя камера (фото встанет сюда). Без
+ *  onShot — без камеры (главная: не сегодняшний день). */
+export function PlanSlot({ m, i, busy, onShot }: { m: PlanRef; i: number; busy: boolean; onShot?: (f: File, at: Date, planId: number) => void }) {
   const cam = useRef<HTMLInputElement>(null);
   return (
     <div className="fx-slot fx-e" style={step(i)}>
@@ -136,9 +138,11 @@ function PlanSlot({ m, i, busy, onShot }: { m: PlanRef; i: number; busy: boolean
         <div className="fx-row-n">{m.name}</div>
         <div className="fx-faint num">{fmt(m.kcal)} ккал · Б {fmt(m.p)}</div>
       </div>
-      <button className="fx-round" aria-label={`Снять: ${m.slot}`} disabled={busy} onClick={() => cam.current?.click()}><Icon n="camera" /></button>
-      <input ref={cam} type="file" accept="image/*" capture="environment" hidden
-        onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ""; if (f) onShot(f, new Date(), m.id); }} />
+      {onShot && <>
+        <button className="fx-round" aria-label={`Снять: ${m.slot}`} disabled={busy} onClick={() => cam.current?.click()}><Icon n="camera" /></button>
+        <input ref={cam} type="file" accept="image/*" capture="environment" hidden
+          onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ""; if (f) onShot(f, new Date(), m.id); }} />
+      </>}
     </div>
   );
 }
@@ -147,7 +151,7 @@ const capState = (c: Card) =>
   c.state === "wait" ? "ждёт AURA" : c.state === "ok" ? <><Icon n="check" size={13} />записано</> : "проверь граммы";
 
 /** Приём большим фото с подписью на стекле; нажатие раскрывает под ним разбор. */
-function PhotoCard({ api, c, i, open, onToggle }: { api: FitApi; c: Card; i: number; open: boolean; onToggle: () => void }) {
+export function PhotoCard({ api, c, i, open, onToggle }: { api: FitApi; c: Card; i: number; open: boolean; onToggle: () => void }) {
   const url = usePhoto(api, c.id, c.photo);
   const wait = c.state === "wait";
   return (
@@ -167,7 +171,7 @@ function PhotoCard({ api, c, i, open, onToggle }: { api: FitApi; c: Card; i: num
 }
 
 /** Приём без снимка (записан вручную или отмечен по плану) — строкой. */
-function MealRow({ api, c, i }: { api: FitApi; c: Card; i: number }) {
+export function MealRow({ api, c, i }: { api: FitApi; c: Card; i: number }) {
   return (
     <div className="fx-row fx-meal ok fx-e" style={step(i)}>
       <Thumb api={api} id={c.id} has={c.photo} />
@@ -317,7 +321,7 @@ function View({ api, day, shot, onBack, reload }: { api: FitApi; day: Day; shot?
   useEffect(() => {
     const s = first.current;
     first.current = undefined;
-    if (s) shoot(s.file, s.at);
+    if (s) shoot(s.file, s.at, s.planId);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const act = (c: Card) => ({
     grams: (items: { n: string; g: number }[]) => void run(() => api.grams(c.id, items, true), "Не записалось: нет связи. Попробуй ещё раз.", () => setOpen(null)),

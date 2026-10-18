@@ -289,7 +289,8 @@ html[data-skin] .fx-skel i { display: block; height: 12px; border-radius: 6px; b
 html[data-skin] .fx-skel i:nth-child(1) { width: 72%; }
 html[data-skin] .fx-skel i:nth-child(2) { width: 54%; }
 html[data-skin] .fx-skel i:nth-child(3) { width: 63%; }
-html[data-skin] .fx-meal { min-height: 72px; }
+/* строка приёма в ленте дня стоит между фото — тот же шаг, что у фото (12px), иначе фото под ней прилипает */
+html[data-skin] .fx-meal { min-height: 72px; margin-bottom: 12px; }
 html[data-skin] .fx-meal.plan { opacity: 0.6; }
 html[data-skin] .fx-meal.seen { box-shadow: inset 0 0 0 1px rgba(205, 187, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.11); }
 html[data-skin] .fx-meal-k { flex: none; font-size: 17px; letter-spacing: -0.02em; }
@@ -490,22 +491,12 @@ html[data-skin] .fx-mon-h {
   color: var(--aura-ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation;
 }
 html[data-skin] .fx-mon-b { margin-top: 12px; animation: fx-open 260ms var(--aura-ease); }
-html[data-skin] .fx-wkgrp + .fx-wkgrp { margin-top: 14px; }
-html[data-skin] .fx-mon-t { display: grid; gap: 2px; }
 html[data-skin] .fx-mlbl { margin: 14px 4px 8px; }
 html[data-skin] .fx-lbl + .fx-mlbl { margin-top: 0; }
 html[data-skin] .fx-codes { display: flex; flex: none; gap: 4px; }
 html[data-skin] .fx-codes .fx-code { min-width: 26px; height: 22px; padding: 0; }
-html[data-skin] .fx-mbars { display: flex; flex: none; align-items: flex-end; gap: 3px; height: 26px; }
-html[data-skin] .fx-mbars i { display: block; width: 6px; border-radius: 2px; background: var(--accent); }
 
-/* 1 «Следующая» */
-html[data-skin] .fx-hero { position: relative; padding: 20px 18px 18px; }
-html[data-skin] .fx-hero > :is(.fx-lbl0, .fx-title, .fx-dim) { padding-right: 84px; }
-html[data-skin] .fx-hero .fx-title { margin: 6px 0 4px; }
-html[data-skin] .fx-hero-m { margin: 18px 0 16px; }
-
-/* 2 «Неделя» */
+/* «Тренировки» — вид 2 «Неделя» (выбор 19.10) */
 html[data-skin] .fx-wk-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 html[data-skin] .fx-wk-top .ah2-frac { margin: 4px 0 2px; }
 html[data-skin] .fx-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 16px; }
@@ -528,60 +519,7 @@ html[data-skin] .fx-t3.next :is(.fx-t3-c, .ah2-sub) { color: var(--accent); }
 html[data-skin] .fx-t3.done .fx-t3-c { color: var(--aura-ink); }
 html[data-skin] .fx-t3.done .ah2-sub svg { color: var(--accent); }
 
-/* 3 «Бенто» */
-html[data-skin] .fx-hero3 { margin: 4px 4px 18px; }
-html[data-skin] .fx-hero3 .fx-big { margin-bottom: 6px; }
-html[data-skin] .fx-nx { min-height: 150px; }
-html[data-skin] .fx-nx-t { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-right: 46px; }
-html[data-skin] .fx-nx-n { font-size: 22px; font-weight: 300; line-height: 1.15; letter-spacing: -0.02em; }
-html[data-skin] .fx-nx-b { justify-self: start; margin-top: 12px; pointer-events: none; }
-html[data-skin] .fx-tl { display: flex; align-items: center; justify-content: space-between; }
-html[data-skin] .fx-tdone { opacity: 0.75; }
-
-/* — питание: меню дня, неделя — */
-html[data-skin] .fx-mt { flex: none; width: 42px; font-size: 13px; color: var(--aura-faint); }
-html[data-skin] .fx-menu.plan { opacity: 0.6; }
-html[data-skin] .fx-menu.next { box-shadow: inset 0 0 0 1.5px rgba(243, 241, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.11); }
-html[data-skin] .fx-wkc { display: grid; gap: 12px; }
-html[data-skin] .fx-wkc-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-html[data-skin] .fx-wkc-f { display: flex; align-items: center; gap: 4px; font-size: 14px; color: var(--aura-lav); }
-html[data-skin] .fx-wk7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; justify-items: center; }
-html[data-skin] .fx-wd { display: grid; justify-items: center; gap: 6px; font-size: 11px; color: var(--aura-faint); }
-html[data-skin] .fx-wd .fx-ring > b { font-size: 11px; }
-html[data-skin] .fx-wd.now > span { color: var(--aura-ink); }
-html[data-skin] .fx-wd.now .fx-ring { outline: 1.5px solid rgba(243, 241, 255, 0.6); outline-offset: 2px; }
-html[data-skin] .fx-wd.plan .fx-ring { opacity: 0.45; }
-html[data-skin] .fx-wsum { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
-html[data-skin] .fx-wrow.now { box-shadow: inset 0 0 0 1.5px rgba(243, 241, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.11); }
-html[data-skin] .fx-wrow.plan { opacity: 0.7; }
-html[data-skin] .fx-wrow .fx-ring > b { font-size: 13px; }
-
-/* столбики недели: высота — % нормы, пунктир — 100 % (столбик 120 % — во всю высоту) */
-html[data-skin] .fx-bars { display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; gap: 8px; }
-html[data-skin] .fx-bc { display: grid; gap: 6px; text-align: center; }
-html[data-skin] .fx-bc em { font-size: 11px; font-style: normal; color: var(--aura-dim); }
-html[data-skin] .fx-bc-c { position: relative; height: 72px; border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
-html[data-skin] .fx-bars.lg .fx-bc-c { height: 140px; }
-html[data-skin] .fx-bc-c::after { content: ""; position: absolute; left: 0; right: 0; bottom: 83.33%; border-top: 1px dashed rgba(243, 241, 255, 0.3); }
-html[data-skin] .fx-bc-c i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 8px; background: rgba(243, 241, 255, 0.5); transform-origin: bottom; }
-html[data-skin] .fx-bc.now .fx-bc-c i { background: var(--accent); }
-html[data-skin] .fx-bc.plan .fx-bc-c { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
-html[data-skin] .fx-bc-d { font-size: 11px; color: var(--aura-faint); }
-html[data-skin] .fx-bc.now .fx-bc-d { color: var(--aura-ink); }
-html[data-skin] .aura-enter .fx-bc-c i { animation: fx-up 900ms var(--aura-ease) 500ms both; }
-@keyframes fx-up { from { transform: scaleY(0); } }
-
-/* 2 «Бенто»: белок, углеводы, жиры — своими цветами, как в прежнем трекере */
-html[data-skin] .fx-today .fx-bar { margin: 10px 0 6px; }
-html[data-skin] .fx-tri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
-html[data-skin] .fx-tri .ah2-tile { min-height: 112px; padding: 12px; }
-html[data-skin] .fx-mac-v { margin-top: 4px; font-size: 22px; font-weight: 200; line-height: 1.1; letter-spacing: -0.03em; }
-html[data-skin] .fx-mac-v small { display: block; font-size: 12px; letter-spacing: 0; color: var(--aura-faint); }
-html[data-skin] .fx-mac.p .fx-bar i { background: var(--success); }
-html[data-skin] .fx-mac.c .fx-bar i { background: #5b9bd5; } /* hex-allowlist: цвет углеводов прежнего трекера (nutrition.css) */
-html[data-skin] .fx-mac.f .fx-bar i { background: var(--warning); }
-
-/* 3 «Лента дней» */
+/* «Питание» — вид 3 «Лента дней» (выбор 19.10) */
 html[data-skin] .fx-days7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 12px; }
 html[data-skin] .fx-dd {
   display: grid; justify-items: center; gap: 3px; min-height: 64px; padding: 8px 0 6px; border: 0; border-radius: 18px;
@@ -602,9 +540,9 @@ html[data-skin] .fx-d3 .fx-ring-c > b small { font-size: 0.5em; color: var(--aur
 html[data-skin] .fx-d3 .fx-ring-c > b.sm { font-size: 26px; }
 /* будущий день — план меню, не «сделано»: лаванда вместо ember */
 html[data-skin] .fx-d3.plan .fx-bar i { background: var(--aura-lav); opacity: 0.7; }
-html[data-skin] .fx-mf3 .fx-dock .fx-pill.ghost { flex: none; padding: 0 22px; }
+html[data-skin] .fx-mf .fx-dock .fx-pill.ghost { flex: none; padding: 0 22px; }
 /* сегодня белая — «Сфотографировать» в карточке, в доке остаётся одна «Неделя» — по центру */
-html[data-skin] .fx-mf3 .fx-dock.one { justify-content: center; }
+html[data-skin] .fx-mf .fx-dock.one { justify-content: center; }
 html[data-skin] .fx-dt { position: relative; }
 html[data-skin] .fx-dt .ah2-lbl { padding-right: 44px; }
 html[data-skin] .fx-dt-v { font-size: 30px; }

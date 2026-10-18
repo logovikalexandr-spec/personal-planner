@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import "./../nutrition.css";
 import {
   type NDay, type NMeal, type NMealCreate, type NTarget, type NWeekDay,
   nAddMeal, nDeleteMeal, nGetDay, nGetWeek, nSetTarget, nSetStatus, nUpdateMeal,
 } from "../api";
+import { httpApi } from "../fitness/api";
 import type { Shot } from "../fitness/FoodDay";
 import { MainFood } from "../fitness/MainFood";
 import { Status } from "../fitness/ui";
 import { clientToday } from "../lib/clientDate";
-import { mainVariant } from "../lib/skin";
+import { mainPages } from "../lib/skin";
 import { MealSheet } from "./MealSheet";
 import { TargetSheet } from "./TargetSheet";
 
@@ -105,6 +106,7 @@ export function Nutrition({ goalId, goalName, onBack, onOpenDay, stamp }: {
 }) {
   const today = clientToday();
   const [view, setView] = useState<{ s: "over" } | { s: "day" } | { s: "week" } | { s: "meal"; i: number }>({ s: "over" });
+  const fitApi = useMemo(() => httpApi(goalId), [goalId]); // фото приёмов на главной облика — как на экране дня
   const [date, setDate] = useState(today);
   const [day, setDay] = useState<NDay | null>(null);
   const [week, setWeek] = useState<NWeekDay[]>([]);
@@ -145,7 +147,7 @@ export function Nutrition({ goalId, goalName, onBack, onOpenDay, stamp }: {
         : <TargetSheet target={target} onSave={saveTarget} onClose={() => setSheet(null)} />
   );
 
-  const main = mainVariant();
+  const main = mainPages();
   if (!ready || !day) {
     if (main) return <Status title="Питание" sub={goalName} onBack={onBack} kind="load" />;
     return <div className="nut"><div className="nut-head"><button className="nut-gear" style={{ marginLeft: 0 }} onClick={onBack}><IcoBack /></button><div><div className="h-title">Питание</div><div className="h-sub">{goalName}</div></div></div>
@@ -155,7 +157,7 @@ export function Nutrition({ goalId, goalName, onBack, onOpenDay, stamp }: {
   // ── Главная в облике AURA: обзор и неделя (день и приём — экраном питания с фото) ──
   if (main && (view.s === "over" || view.s === "week")) {
     return (
-      <MainFood variant={main} goalName={goalName} today={today} monday={monday} day={day} week={week} view={view.s}
+      <MainFood api={fitApi} goalName={goalName} today={today} monday={monday} day={day} week={week} view={view.s}
         onView={(s) => setView({ s })} onBack={onBack} onOpenDay={openDay} onTarget={() => setSheet({ s: "target" })}
         loadDay={(iso) => nGetDay(goalId, iso)}>
         {sheetEl}

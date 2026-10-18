@@ -1,14 +1,11 @@
 import { Fragment, useState, type ReactNode } from "react";
 import type { MonthGroup, WSession, WTemplate } from "../components/WorkoutLog";
-import type { MainVariant } from "../lib/skin";
 import { plural } from "./logic";
-import { Head, Icon, Obj, Ring, Screen, step } from "./ui";
+import { Head, Icon, Ring, Screen, step } from "./ui";
 
 // Главная «Тренировок» в облике AURA (Александр 18.10: «нет главных страниц. у тренера как было раньше тренировка А Б В
-// или как там история тренировок»). Три вида на выбор номером — ?main=1|2|3 (стенд preview-main-mock):
-// 1 «Следующая» — крупная карточка следующей тренировки с белой «Начать», ниже A/B/C строками и история по месяцам;
-// 2 «Неделя» — лента дней недели с буквами сделанных, A/B/C плитками, история по неделям;
-// 3 «Бенто» — счёт недели крупно, плитка следующей и сводки, история месяцами со столбиками недель.
+// или как там история тренировок»; выбор 19.10 — вид 2 «Неделя», виды 1 и 3 — в git a383ffa): лента дней недели с
+// буквами сделанных, A/B/C плитками, белая «Начать» следующей, история по неделям (стенд preview-main-mock).
 // Неделя — пн–вс; «следующая» — первая из A/B/C, ещё не сделанная на этой неделе. День истории открывает прежнюю запись.
 
 const WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
@@ -20,8 +17,6 @@ const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 const dm = (iso: string) => `${at(iso).getDate()} ${MON[at(iso).getMonth()]}`;
 const wdm = (iso: string) => `${WD[at(iso).getDay()]} ${dm(iso)}`;
 
-const exN = (n: number) => `${n} ${plural(n, "упражнение", "упражнения", "упражнений")}`;
-
 /** «Низ · Сила (A)» → A и «Низ · Сила»; без буквы в имени — по месту в программе, вне программы — первая буква. */
 function split(name: string, i: number): { code: string; title: string } {
   const m = name.match(/^(.*?)\s*\(([A-ZА-Я])\)\s*$/);
@@ -30,11 +25,11 @@ function split(name: string, i: number): { code: string; title: string } {
 }
 
 type Props = {
-  variant: MainVariant; goalName: string; templates: WTemplate[]; sessions: WSession[]; groups: MonthGroup[];
+  goalName: string; templates: WTemplate[]; sessions: WSession[]; groups: MonthGroup[];
   monday: Date; range: string; onBack: () => void; onStart: (t: WTemplate) => void; onOpen: (s: WSession) => void;
 };
 
-/** Неделя и очередь — общие для трёх видов. */
+/** Неделя и очередь. */
 function weekOf(p: Props) {
   const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(p.monday); d.setDate(d.getDate() + i); return isoOf(d); });
   const week = p.sessions.filter((s) => s.date >= days[0] && s.date <= days[6]);
@@ -44,13 +39,9 @@ function weekOf(p: Props) {
   const total = p.templates.length;
   const done = doneBy.size;
   const ix = (name: string) => p.templates.findIndex((t) => t.name === name);
-  const avg = (name: string) => {
-    const xs = p.sessions.filter((s) => s.template_name === name && s.duration_minutes).map((s) => s.duration_minutes as number);
-    return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
-  };
   return {
     days, byDate, doneBy, next, total, done, pct: total ? Math.min(100, Math.round((done / total) * 100)) : 0,
-    today: isoOf(new Date()), split: (name: string) => split(name, ix(name)), avg,
+    today: isoOf(new Date()), split: (name: string) => split(name, ix(name)),
   };
 }
 type Week = ReturnType<typeof weekOf>;
@@ -62,7 +53,7 @@ export function MainWorkouts(p: Props) {
   const w = weekOf(p);
   const part = { p, w, open, toggle };
   return (
-    <Screen className={`fx-main fx-mw${p.variant}`}>
+    <Screen className="fx-main fx-mw">
       <Head title="Тренировки" sub={p.goalName} onBack={p.onBack} />
       {p.templates.length === 0 && (
         <section className="aura-glass fx-card fx-status fx-e" style={step(0)}>
@@ -70,7 +61,7 @@ export function MainWorkouts(p: Props) {
           <p className="fx-wait">Тренировки A, B, C ставит тренер AURA вместе с планом цели.</p>
         </section>
       )}
-      {p.templates.length > 0 && (p.variant === "1" ? <V1 {...part} /> : p.variant === "2" ? <V2 {...part} /> : <V3 {...part} />)}
+      {p.templates.length > 0 && <Body {...part} />}
     </Screen>
   );
 }
@@ -105,85 +96,9 @@ function AccHead({ on, onClick, children }: { on: boolean; onClick: () => void; 
 
 const Empty = () => <p className="fx-empty fx-dim">Пока пусто — начни первую тренировку.</p>;
 
-/* ── 1 «Следующая» ── */
+/* ── неделя, A/B/C и история ── */
 
-function V1({ p, w, open, toggle }: Part) {
-  const nx = w.next && w.split(w.next.name);
-  const avg = w.next && w.avg(w.next.name);
-  return (
-    <>
-      <section className="aura-glass fx-card fx-hero fx-e" style={step(0)}>
-        {w.next && nx ? (
-          <>
-            <Obj m="next" className="fx-obj-r lg" />
-            <div className="fx-lbl0">Следующая · неделя {p.range}</div>
-            <div className="fx-title">{nx.title}</div>
-            <div className="fx-dim">Тренировка {nx.code} · {exN(w.next.exercises.length)}{avg ? ` · около ${avg} мин` : ""}</div>
-          </>
-        ) : (
-          <>
-            <Obj m="done" className="fx-obj-r lg" />
-            <div className="fx-lbl0">Неделя {p.range}</div>
-            <div className="fx-title">Неделя закрыта</div>
-            <div className="fx-dim">Все {w.total} {plural(w.total, "тренировка", "тренировки", "тренировок")} сделаны, новая — с понедельника</div>
-          </>
-        )}
-        <div className="fx-meter fx-hero-m">
-          <div className="fx-meter-row"><span className="fx-dim">Эта неделя</span><span><b className="num">{w.done}</b> из {w.total}</span></div>
-          <div className="fx-bar lg"><i style={{ width: `${w.pct}%` }} /></div>
-        </div>
-        {w.next && <button className="fx-pill fx-full" onClick={() => p.onStart(w.next as WTemplate)}>Начать</button>}
-      </section>
-
-      <div className="fx-lbl">Тренировки недели</div>
-      <div className="fx-list">
-        {p.templates.map((t, i) => {
-          const { code, title } = split(t.name, i);
-          const s = w.doneBy.get(t.name);
-          const isNext = w.next?.id === t.id;
-          return (
-            <button key={t.id} className={"fx-row fx-tap fx-e" + (s ? " done" : "")} style={step(1 + i)} onClick={() => p.onStart(t)}>
-              <span className={"fx-code" + (isNext ? " on" : "")}>{code}</span>
-              <span className="fx-row-t">
-                <span className="fx-row-n">{title}</span>
-                <span className="fx-faint">{s ? `сделана · ${wdm(s.date)}` : isNext ? `следующая · ${exN(t.exercises.length)}` : exN(t.exercises.length)}</span>
-              </span>
-              {s ? <span className="fx-tick"><Icon n="check" size={14} /></span> : <span className="fx-chev"><Icon n="chev" size={18} /></span>}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="fx-lbl">История</div>
-      {p.groups.length === 0 ? <Empty /> : p.groups.map((mon) => {
-        const on = open.has(mon.key);
-        const cnt = mon.weeks.reduce((a, x) => a + x.items.length, 0);
-        return (
-          <section key={mon.key} className="aura-glass fx-card sm fx-mon">
-            <AccHead on={on} onClick={() => toggle(mon.key)}>
-              <span className="fx-row-n fx-grow">{mon.label}</span>
-              <span className="fx-dim num">{cnt} {plural(cnt, "тренировка", "тренировки", "тренировок")}</span>
-            </AccHead>
-            {on && (
-              <div className="fx-mon-b">
-                {mon.weeks.map((wk) => (
-                  <div key={wk.key} className="fx-wkgrp">
-                    <div className="fx-lbl0">{wk.label}</div>
-                    <div className="fx-list">{wk.items.map((s) => <SessionRow key={s.id} s={s} w={w} onOpen={p.onOpen} />)}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        );
-      })}
-    </>
-  );
-}
-
-/* ── 2 «Неделя» ── */
-
-function V2({ p, w, open, toggle }: Part) {
+function Body({ p, w, open, toggle }: Part) {
   const [all, setAll] = useState(false);
   const nx = w.next && w.split(w.next.name);
   const codes = p.templates.map((t, i) => split(t.name, i).code);
@@ -271,99 +186,6 @@ function V2({ p, w, open, toggle }: Part) {
           {all ? "Свернуть" : `Ещё ${weeks.length - 6} ${plural(weeks.length - 6, "неделя", "недели", "недель")}`}
         </button>
       )}
-    </>
-  );
-}
-
-/* ── 3 «Бенто» ── */
-
-function V3({ p, w, open, toggle }: Part) {
-  const nx = w.next && w.split(w.next.name);
-  const avg = w.next && w.avg(w.next.name);
-  const others = p.templates.filter((t) => t.id !== w.next?.id);
-  const now = new Date();
-  const mon = p.groups.find((g) => g.key === `${now.getFullYear()}-${now.getMonth()}`);
-  const monList = mon ? mon.weeks.flatMap((x) => x.items) : [];
-  const durs = p.sessions.filter((s) => s.duration_minutes).map((s) => s.duration_minutes as number);
-  const avgAll = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : null;
-  const stats = others.length % 2 === 0 ? 2 : 1;
-  return (
-    <>
-      <div className="fx-hero3 fx-e" style={step(0)}>
-        <div className="fx-big num">{w.done}<small> из {w.total}</small></div>
-        <div className="fx-dim">{plural(w.total, "тренировка", "тренировки", "тренировок")} на неделе {p.range}</div>
-      </div>
-
-      <div className="ah2-bento fx-bento">
-        {w.next && nx ? (
-          <button className="aura-glass ah2-tile ah2-next fx-wide fx-nx fx-e" style={step(1)} onClick={() => p.onStart(w.next as WTemplate)}>
-            <Obj m="next" className="ah2-obj" />
-            <span className="ah2-lbl">Следующая</span>
-            <span className="fx-nx-t"><span className="fx-code on">{nx.code}</span><span className="fx-nx-n">{nx.title}</span></span>
-            <span className="ah2-sub">{exN(w.next.exercises.length)}{avg ? ` · около ${avg} мин` : ""}</span>
-            <span className="fx-pill sm fx-nx-b" aria-hidden="true">Начать</span>
-          </button>
-        ) : (
-          <div className="aura-glass ah2-tile ah2-next fx-wide fx-e" style={step(1)}>
-            <Obj m="done" className="ah2-obj" />
-            <span className="ah2-lbl">Неделя закрыта</span>
-            <span className="ah2-title">Все {w.total} сделаны</span>
-            <span className="ah2-sub">новая неделя — с понедельника</span>
-          </div>
-        )}
-        {others.map((t, i) => {
-          const { code, title } = w.split(t.name);
-          const s = w.doneBy.get(t.name);
-          return (
-            <button key={t.id} className={"aura-glass ah2-tile fx-e" + (s ? " fx-tdone" : "")} style={step(2 + i)} onClick={() => p.onStart(t)}>
-              <span className="ah2-lbl fx-tl"><span className={"fx-code" + (s ? " on" : "")}>{code}</span>{s && <span className="fx-tick"><Icon n="check" size={12} /></span>}</span>
-              <span className="ah2-title">{title}</span>
-              <span className="ah2-sub">{s ? `сделана · ${wdm(s.date)}` : exN(t.exercises.length)}</span>
-            </button>
-          );
-        })}
-        <div className="aura-glass ah2-tile fx-e" style={step(2 + others.length)}>
-          <span className="ah2-lbl">{mon ? mon.label.split(" ")[0] : "Этот месяц"}</span>
-          <span className="ah2-frac num">{monList.length}</span>
-          <span className="ah2-sub">{plural(monList.length, "тренировка", "тренировки", "тренировок")} · {monList.reduce((a, s) => a + s.set_count, 0)} подх.</span>
-        </div>
-        {stats === 2 && (
-          <div className="aura-glass ah2-tile fx-e" style={step(3 + others.length)}>
-            <span className="ah2-lbl">В среднем</span>
-            <span className="ah2-frac num">{avgAll ?? "·"}<small> мин</small></span>
-            <span className="ah2-sub">на тренировку</span>
-          </div>
-        )}
-      </div>
-
-      <div className="fx-lbl">История</div>
-      {p.groups.length === 0 ? <Empty /> : p.groups.map((m) => {
-        const on = open.has(m.key);
-        const list = m.weeks.flatMap((x) => x.items);
-        return (
-          <section key={m.key} className="aura-glass fx-card sm fx-mon">
-            <AccHead on={on} onClick={() => toggle(m.key)}>
-              <span className="fx-grow fx-mon-t">
-                <span className="fx-row-n">{m.label}</span>
-                <span className="fx-faint">{list.length} {plural(list.length, "тренировка", "тренировки", "тренировок")} · {list.reduce((a, s) => a + s.set_count, 0)} подх.</span>
-              </span>
-              <span className="fx-mbars" aria-hidden="true">
-                {[...m.weeks].reverse().map((x) => <i key={x.key} style={{ height: `${Math.max(14, Math.min(100, (x.items.length / Math.max(1, w.total)) * 100))}%` }} />)}
-              </span>
-            </AccHead>
-            {on && (
-              <div className="fx-mon-b">
-                {m.weeks.map((wk) => (
-                  <div key={wk.key} className="fx-wkgrp">
-                    <div className="fx-lbl0">{wk.label}</div>
-                    <div className="fx-list">{wk.items.map((s) => <SessionRow key={s.id} s={s} w={w} onOpen={p.onOpen} />)}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        );
-      })}
     </>
   );
 }
