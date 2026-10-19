@@ -184,19 +184,20 @@ def test_goal_endpoint_milestone_parts_and_forecast(ctx):
     assert b["name"] == "Набор массы" and b["date"] == "2026-11-16"
     assert b["milestone"] == {"kg": 84.0, "date": "2026-12-31", "days": 45, "left": 3.7}
     assert b["next"] == {"kg": 88.5, "date": "2027-10-01"}
-    assert b["start"] == {"kg": 78.8, "date": "2026-10-19"}
-    assert b["now"] == {"kg": 80.3, "plan": 80.8, "date": "2026-11-16", "weighed": 7}
+    assert b["start"] == {"kg": 77.5, "date": "2026-10-19"}  # program.START_KG — вес 19.10
+    assert b["now"] == {"kg": 80.3, "plan": 80.0, "date": "2026-11-16", "weighed": 7}
     parts = {p["id"]: p for p in b["parts"]}
     w = parts["weight"]
-    assert (w["value"], w["pts"], w["share"]) == (75, 30.1, 40)
-    assert parts["weight"]["why"] == "80,3 кг при плане 80,8 · взвешивался 7 из 7 дней"
+    assert (w["value"], w["pts"], w["share"]) == (100, 40.0, 40)  # 77,5 + 6,5 × 28/73 = 80,0 ≤ 80,3
+    assert parts["weight"]["why"] == "80,3 кг при плане 80 · взвешивался 7 из 7 дней"
     assert (parts["train"]["value"], parts["train"]["why"]) == (92, "11 из 12 за 4 недели")
     assert parts["food"]["why"] == "10 дней в норме из 14 · белок недобран 2 дня"
     assert parts["food"]["value"] == 71
-    assert b["pct"] == round(30.08 + 27.5 + 21.43) == 79
+    assert b["pct"] == round(40 + 27.5 + 21.43) == 89
     assert len(b["spark"]) == 7 and b["spark"][-1] == b["pct"] and isinstance(b["prev"], int)
-    assert b["forecast"] == {"date": "2027-01-24", "late_days": 24,
-                             "text": "на 3 недели позже вехи"}
+    # 20–26.10 не взвешивался → ход от старта: (80,3 − 77,5) / 28 = 0,1 кг/день, 3,7 кг — 37 дней
+    assert b["forecast"] == {"date": "2026-12-23", "late_days": -8,
+                             "text": "раньше вехи на 8 дней"}
     assert b["week"] == {"done": 0, "total": 3}
     assert len(b["weeks"]) == len(b["plan"]) == 12 and b["fact"] == [78.8, None, 79.7, 79.9, 80.3]
 
