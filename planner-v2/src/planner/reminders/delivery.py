@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager
 
 from planner.config import get_settings
-from planner.db.models import Reminder, Task
+from planner.db.models import Project, Reminder, Task
 from planner.db.session import session_scope
 from planner.reminders.formatting import format_notification
 
@@ -98,12 +98,14 @@ async def deliver_claimed_reminder(
 
         try:
             settings = get_settings()
+            project = await session.get(Project, task.project_id) if task.project_id else None
             notification = format_notification(
                 reminder=reminder,
                 task=task,
                 now=now,
                 timezone=ZoneInfo(settings.app_timezone),
                 app_url=settings.pwa_app_url,
+                project_name=None if project is None or project.is_inbox else project.name,
             )
             await sender(notification.text, reply_markup=notification.markup)
         except asyncio.CancelledError:

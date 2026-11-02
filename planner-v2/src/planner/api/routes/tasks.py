@@ -105,6 +105,7 @@ async def create_task(
         await reminder_svc.replace_reminders(
             db, t, payload.reminders, ZoneInfo(settings.app_timezone)
         )
+        await reminder_svc.ensure_default_reminders(db, t, ZoneInfo(settings.app_timezone))
     except ReminderRuleError as exc:
         await db.rollback()
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
@@ -129,6 +130,7 @@ async def patch_task(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "task not found")
 
     fields = payload.model_dump(exclude_unset=True, exclude={"reminders"})
+    was_when = (t.due_date, t.due_time)
 
     # Apply plain scalar fields first (recurrence_json may be needed for completion).
     for key in _TASK_FIELDS:
@@ -152,6 +154,10 @@ async def patch_task(
             await reminder_svc.replace_reminders(db, t, payload.reminders or [], timezone)
         elif {"due_date", "due_time"} & payload.model_fields_set:
             await reminder_svc.reschedule_unsent_reminders(db, t, timezone)
+        # Срок перенесли — напоминания на новое время; снятые без переноса — его выбор, остаются.
+        if (t.due_date, t.due_time) != was_when:
+            await reminder_svc.rearm_moved_reminders(db, t, timezone)
+            await reminder_svc.ensure_default_reminders(db, t, timezone)
     except ReminderRuleError as exc:
         await db.rollback()
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc

@@ -48,12 +48,7 @@ def test_formats_relative_notification():
         app_url="https://planner.example/app/",
     )
 
-    assert note.text == (
-        "⏰ Напоминание\n\n"
-        "Подготовить документы\n"
-        "Срок: сегодня в 18:00\n"
-        "Напомнили за 30 минут"
-    )
+    assert note.text == "⚪ Подготовить документы\n⏰ Через 30 минут · в 18:00"
     button = note.markup.inline_keyboard[0][0]
     assert button.text == "Открыть задачу"
     assert button.web_app is not None
@@ -76,26 +71,24 @@ def test_formats_overdue_notification_after_one_minute():
     )
 
     assert note.text == (
-        "⚠️ Просроченное напоминание\n\n"
-        "Подготовить документы\n"
-        "Срок: сегодня в 18:00\n"
-        "Должно было прийти в 17:30"
+        "⚪ Подготовить документы\n⚠️ Опоздало: должно было прийти в 17:30 · срок в 18:00"
     )
 
 
 @pytest.mark.parametrize(
     ("offset_minutes", "expected"),
     [
-        (0, "Напомнили за 0 минут"),
-        (1, "Напомнили за 1 минуту"),
-        (2, "Напомнили за 2 минуты"),
-        (5, "Напомнили за 5 минут"),
-        (60, "Напомнили за 1 час"),
-        (120, "Напомнили за 2 часа"),
-        (300, "Напомнили за 5 часов"),
-        (1440, "Напомнили за 1 день"),
-        (2880, "Напомнили за 2 дня"),
-        (7200, "Напомнили за 5 дней"),
+        (0, "▶️ Начинается сейчас"),
+        (1, "⏰ Через 1 минуту"),
+        (2, "⏰ Через 2 минуты"),
+        (5, "⏰ Через 5 минут"),
+        (10, "⏰ Через 10 минут"),
+        (60, "⏰ Через 1 час"),
+        (120, "⏰ Через 2 часа"),
+        (300, "⏰ Через 5 часов"),
+        (1440, "⏰ Через 1 день"),
+        (2880, "⏰ Через 2 дня"),
+        (7200, "⏰ Через 5 дней"),
     ],
 )
 def test_formats_relative_offset_with_russian_units(offset_minutes, expected):
@@ -113,7 +106,7 @@ def test_formats_relative_offset_with_russian_units(offset_minutes, expected):
     )
 
     assert expected in note.text
-    assert "Срок: завтра в 18:00" in note.text
+    assert "завтра в 18:00" in note.text
     assert "<b>Документы</b>" in note.text
     assert note.markup.inline_keyboard[0][0].web_app.url.count("?") == 1
 
@@ -135,8 +128,29 @@ def test_formats_absolute_rule_and_calendar_date():
         app_url="https://planner.example/app/",
     )
 
-    assert "Срок: 29.07.2026" in note.text
-    assert note.text.endswith("Напоминание на 09:05")
+    assert note.text == "⚪ Документы\n⏰ Напоминание на 09:05 · срок 29.07.2026"
+
+
+@pytest.mark.parametrize(
+    ("priority", "mark"),
+    [("high", "🔴"), ("medium", "🟠"), ("low", "🔵"), ("none", "⚪")],
+)
+def test_first_line_is_priority_color_and_title_then_project(priority, mark):
+    """Владелец 02.11.2026: цвета важности, как в Planner; первая строка — то, что видно
+    на экране блокировки."""
+    from planner.reminders.formatting import format_notification
+
+    t = task(title="Оплатить VZP", due_date=date(2026, 7, 27), due_time=time(18))
+    t.priority = priority
+    start = format_notification(
+        reminder=relative_reminder(offset_minutes=0, fire_at=utc(2026, 7, 27, 16)),
+        task=t,
+        now=utc(2026, 7, 27, 16, 0, 5),
+        timezone=ZoneInfo("Europe/Prague"),
+        app_url="https://planner.example/app/",
+        project_name="Финансы",
+    )
+    assert start.text == f"{mark} Оплатить VZP\n▶️ Начинается сейчас · в 18:00 · Финансы"
 
 
 @pytest.mark.parametrize(
@@ -483,12 +497,7 @@ async def test_malformed_reminder_retries_and_next_reminder_sends(db_session, mo
 
     await db_session.refresh(malformed)
     await db_session.refresh(valid)
-    assert sent == [
-        "⏰ Напоминание\n\n"
-        "Корректная\n"
-        "Срок: сегодня в 18:00\n"
-        "Напомнили за 30 минут"
-    ]
+    assert sent == ["⚪ Корректная\n⏰ Через 30 минут · в 18:00"]
     assert malformed.sent_at is None
     assert malformed.attempts == 1
     assert malformed.last_error == "invalid reminder rule"
@@ -761,3 +770,29 @@ async def test_db_session_scope_is_reusable(db_engine, monkeypatch):
 
     async with db.session_scope() as session:
         assert (await session.scalars(select(Task))).all() == []
+
+
+async def test_moved_task_rearms_sent_reminder_and_keeps_past_sent(db_session):
+    """Задачу перенесли после «за 10 минут» — на новом времени оно придёт снова;
+    в прошлое — не трогается."""
+    from planner.services.reminders import rearm_moved_reminders
+
+    owner_task = Task(title="Перенос", due_date=date(2026, 7, 27), due_time=time(18), status="todo")
+    db_session.add(owner_task)
+    await db_session.flush()
+    sent = Reminder(task_id=owner_task.id, kind="relative", offset_minutes=10,
+                    fire_at=utc(2026, 7, 27, 15, 50), sent_at=utc(2026, 7, 27, 15, 50), attempts=1)
+    db_session.add(sent)
+    await db_session.flush()
+
+    owner_task.due_date = date(2026, 7, 28)
+    prague, now = ZoneInfo("Europe/Prague"), utc(2026, 7, 27, 16)
+    rearmed = await rearm_moved_reminders(db_session, owner_task, prague, now=now)
+    assert [r.id for r in rearmed] == [sent.id]
+    assert sent.sent_at is None and sent.attempts == 0
+    assert as_utc(sent.fire_at) == utc(2026, 7, 28, 15, 50)
+
+    owner_task.due_date = date(2026, 7, 20)
+    sent.sent_at = utc(2026, 7, 27, 16)
+    assert await rearm_moved_reminders(db_session, owner_task, prague, now=now) == []
+    assert sent.sent_at is not None
