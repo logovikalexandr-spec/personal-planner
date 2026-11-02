@@ -8,7 +8,7 @@ from sqlalchemy import Integer, func, or_, select
 
 from planner.config import get_settings
 from planner.db.models import CheckItem, InboxItem, Project, Tag, Task, TaskTag
-from planner.services.reminders import clone_reminder_rules
+from planner.services.reminders import clone_reminder_rules, ensure_default_reminders
 
 
 class RecurrenceNotImplementedError(Exception):
@@ -523,6 +523,9 @@ async def generate_next(
         task,
         new_task,
         timezone or ZoneInfo(get_settings().app_timezone),
+    )
+    await ensure_default_reminders(
+        session, new_task, timezone or ZoneInfo(get_settings().app_timezone)
     )
     await session.refresh(new_task, ["reminders"])
     return new_task

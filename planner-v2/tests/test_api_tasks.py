@@ -411,3 +411,76 @@ async def test_database_rejects_unknown_status_and_priority(db_session):
         with pytest.raises(IntegrityError):
             await db_session.commit()
         await db_session.rollback()
+
+
+# Владелец 02.11.2026: «минимально хотя бы за 10 минут до начала этой задачи предупредить и во
+# время начала задачи тоже» — задача со временем без напоминаний получает оба, откуда бы ни пришла.
+def _offsets(client, task_id):
+    detail = client.get(f"/api/tasks/{task_id}", headers=HDR).json()
+    return sorted(r["offset_minutes"] for r in detail["reminders"])
+
+
+def test_timed_task_gets_10_and_0_minute_reminders_by_default(client):
+    r = client.post(
+        "/api/tasks",
+        headers=HDR,
+        json={"title": "Звонок", "due_date": "2099-07-28", "due_time": "18:00:00", "reminders": []},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["has_reminders"] is True
+    assert _offsets(client, r.json()["id"]) == [0, 10]
+
+
+def test_defaults_skip_untimed_past_and_explicit(client):
+    untimed = client.post(
+        "/api/tasks", headers=HDR, json={"title": "День", "due_date": "2099-07-28"}
+    ).json()
+    past = client.post(
+        "/api/tasks",
+        headers=HDR,
+        json={"title": "Было", "due_date": "2020-01-01", "due_time": "10:00:00"},
+    ).json()
+    explicit = client.post(
+        "/api/tasks",
+        headers=HDR,
+        json={"title": "Своё", "due_date": "2099-07-28", "due_time": "18:00:00",
+              "reminders": [{"kind": "relative", "offset_minutes": 30}]},
+    ).json()
+    assert _offsets(client, untimed["id"]) == []
+    assert _offsets(client, past["id"]) == []
+    assert _offsets(client, explicit["id"]) == [30]
+
+
+def test_removed_reminders_stay_removed_until_time_moves(client):
+    tid = client.post(
+        "/api/tasks",
+        headers=HDR,
+        json={"title": "Встреча", "due_date": "2099-07-28", "due_time": "18:00:00"},
+    ).json()["id"]
+    # сняты в карточке, время то же — его выбор
+    same = client.patch(
+        f"/api/tasks/{tid}", headers=HDR,
+        json={"due_date": "2099-07-28", "due_time": "18:00:00", "reminders": []},
+    )
+    assert same.status_code == 200, same.text
+    assert _offsets(client, tid) == []
+    renamed = client.patch(f"/api/tasks/{tid}", headers=HDR, json={"title": "Встреча 2"})
+    assert renamed.status_code == 200
+    assert _offsets(client, tid) == []
+    # перенесли — снова оба
+    moved = client.patch(f"/api/tasks/{tid}", headers=HDR, json={"due_time": "19:00:00"})
+    assert moved.status_code == 200, moved.text
+    assert _offsets(client, tid) == [0, 10]
+
+
+def test_time_added_later_gets_defaults_and_cleared_time_drops_relative(client):
+    tid = client.post(
+        "/api/tasks", headers=HDR, json={"title": "Позже", "due_date": "2099-07-28"}
+    ).json()["id"]
+    timed = client.patch(f"/api/tasks/{tid}", headers=HDR, json={"due_time": "09:30:00"})
+    assert timed.status_code == 200
+    assert _offsets(client, tid) == [0, 10]
+    # время сняли без списка напоминаний (лента, AURA) — не 422, «за N минут» уходят
+    cleared = client.patch(f"/api/tasks/{tid}", headers=HDR, json={"due_time": None})
+    assert cleared.status_code == 200, cleared.text
+    assert _offsets(client, tid) == []

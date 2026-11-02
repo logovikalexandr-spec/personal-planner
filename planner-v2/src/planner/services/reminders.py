@@ -131,7 +131,15 @@ async def reschedule_unsent_reminders(
 ) -> list[Reminder]:
     await session.flush()
     await session.refresh(task, ["reminders"])
-    for reminder in task.reminders:
+    for reminder in list(task.reminders):
+        if (reminder.sent_at is None and reminder.kind == "relative" and task.due_time is None
+                and reminder.offset_minutes in DEFAULT_OFFSETS):
+            # Время сняли (весь день): «за 10 минут» и «в начало» по умолчанию больше не к чему —
+            # уходят, а не роняют правку 422 (с 02.11 они у каждой задачи со временем);
+            # своё правило — 422, как раньше.
+            task.reminders.remove(reminder)
+            await session.delete(reminder)
+            continue
         if reminder.sent_at is None:
             reminder.fire_at = calculate_fire_at(
                 due_date=task.due_date,
@@ -146,3 +154,90 @@ async def reschedule_unsent_reminders(
             reminder.last_error = None
     await session.flush()
     return task.reminders
+
+
+# Владелец 02.11.2026: «если я тебе говорю поставить какое-то напоминание, мне обязательно
+# минимально хотя бы за 10 минут до начала этой задачи предупредить и во время начала задачи
+# тоже». Задача со сроком и временем без напоминаний получает оба — откуда бы она ни пришла
+# (Planner, AURA, бот, следующий повтор).
+DEFAULT_OFFSETS = (10, 0)
+
+
+async def ensure_default_reminders(
+    session: AsyncSession,
+    task: Task,
+    timezone: ZoneInfo,
+    now: datetime | None = None,
+) -> list[Reminder]:
+    """Открытая задача со временем и без напоминаний — «за 10 минут» и «в начало»; уже прошедшие
+    не ставятся (иначе сразу пришло бы «просроченное»). → добавленные."""
+    if task.due_date is None or task.due_time is None or task.status not in ("todo", "in_progress"):
+        return []
+    await session.flush()
+    await session.refresh(task, ["reminders"])
+    if task.reminders:
+        return []
+    now = now or datetime.now(UTC)
+    added: list[Reminder] = []
+    for offset in DEFAULT_OFFSETS:
+        try:
+            fire_at = calculate_fire_at(
+                due_date=task.due_date,
+                due_time=task.due_time,
+                kind="relative",
+                offset_minutes=offset,
+                at_time=None,
+                timezone=timezone,
+            )
+        except ReminderRuleError:  # время, которого нет (перевод часов)
+            continue
+        if fire_at <= now:
+            continue
+        reminder = Reminder(
+            task_id=task.id, kind="relative", offset_minutes=offset, fire_at=fire_at
+        )
+        session.add(reminder)
+        added.append(reminder)
+    await session.flush()
+    if added:
+        await session.refresh(task, ["reminders"])
+    return added
+
+
+async def rearm_moved_reminders(
+    session: AsyncSession,
+    task: Task,
+    timezone: ZoneInfo,
+    now: datetime | None = None,
+) -> list[Reminder]:
+    """Срок перенесли — уже отправленное напоминание с новым временем в будущем придёт снова
+    (задачи часто переносят: без этого после переноса приходило бы только неотправленное).
+    → перевзведённые."""
+    await session.flush()
+    await session.refresh(task, ["reminders"])
+    now = now or datetime.now(UTC)
+    rearmed: list[Reminder] = []
+    for reminder in task.reminders:
+        if reminder.sent_at is None:
+            continue
+        try:
+            fire_at = calculate_fire_at(
+                due_date=task.due_date,
+                due_time=task.due_time,
+                kind=reminder.kind,
+                offset_minutes=reminder.offset_minutes,
+                at_time=reminder.at_time,
+                timezone=timezone,
+            )
+        except ReminderRuleError:
+            continue
+        if fire_at > now:
+            reminder.fire_at = fire_at
+            reminder.sent_at = None
+            reminder.attempts = 0
+            reminder.claimed_at = None
+            reminder.next_attempt_at = None
+            reminder.last_error = None
+            rearmed.append(reminder)
+    await session.flush()
+    return rearmed
